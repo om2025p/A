@@ -72,3 +72,10 @@ Access requires the access key (query `?k=...`); it is read from
   token (>=12 digits) → exact number → numeric substring.
 - Rows matched via text rather than the card column show the «در متن» chip.
 - Bump the `scanN_` cache prefix in `server.py` whenever the row schema changes.
+
+## برنامه اندروید (android/)
+
+- `android/engine/` موتور الگوریتم است و **نباید** به pdfbox وابسته شود (فقط `PageReader`).
+- `android/app/.../AndroidPdf.kt` پل pdfbox-android است؛ بسته‌ها `com.tom_roush.*` و نقاط `android.graphics.PointF`.
+- `android/enginejvm/` همان موتور را با Apache PDFBox (`org.apache.*`) روی JVM تست می‌کند؛ اعداد مرجع: کشاورزی ۷۷۲ سطر، بلوبانک ۱۳۶۶ سطر.
+- بیلد: `JAVA_HOME=jdk17 ANDROID_HOME=sdk gradle :app:assembleDebug` (Gradle 8.7، AGP 8.5، Kotlin 1.9.24، compileSdk 34).

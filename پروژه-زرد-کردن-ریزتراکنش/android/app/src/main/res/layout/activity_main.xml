@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/bg"
+    android:padding="10dp"
+    android:layoutDirection="rtl">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="زردکن ریزتراکنش" android:textColor="@color/accent"
+            android:textSize="17sp" android:textStyle="bold" />
+        <Button android:id="@+id/pick" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="انتخاب PDF" android:textSize="13sp" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/info" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="فایلی انتخاب نشده" android:textColor="@color/muted" android:textSize="12sp" />
+
+    <ProgressBar android:id="@+id/scanBar" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp" android:visibility="gone" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="6dp">
+        <Button android:id="@+id/tabDates" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="روزها" android:textSize="13sp" />
+        <Button android:id="@+id/tabTx" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="تراکنش‌ها" android:textSize="13sp" />
+    </LinearLayout>
+
+    <EditText android:id="@+id/search" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:hint="جست‌وجو: شماره کارت، شبا، نام یا مبلغ" android:textSize="13sp"
+        android:inputType="text" android:maxLines="1" />
+
+    <LinearLayout android:id="@+id/filters" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:visibility="gone">
+        <EditText android:id="@+id/card4" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:hint="۴ رقم آخر" android:textSize="12sp" android:inputType="number" />
+        <EditText android:id="@+id/amtMin" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:hint="از مبلغ" android:textSize="12sp" android:inputType="number" />
+        <EditText android:id="@+id/amtMax" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:hint="تا مبلغ" android:textSize="12sp" android:inputType="number" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <Button android:id="@+id/selectAll" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="انتخاب همه" android:textSize="12sp" />
+        <Button android:id="@+id/clearSel" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="پاک کردن" android:textSize="12sp" />
+        <TextView android:id="@+id/count" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="انتخاب‌شده: ۰ سطر" android:textColor="@color/muted"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/list"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <Spinner android:id="@+id/dpi" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <CheckBox android:id="@+id/onlyMarked" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:checked="true" android:text="فقط صفحات زرددار"
+            android:textSize="12sp" android:textColor="@color/txt" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button android:id="@+id/export" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="2" android:text="ساخت خروجی" android:textSize="14sp" />
+        <Button android:id="@+id/shareZip" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="ارسال ZIP" android:textSize="12sp" android:visibility="gone" />
+        <Button android:id="@+id/sharePdf" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="ارسال PDF" android:textSize="12sp" android:visibility="gone" />
+    </LinearLayout>
+
+    <ProgressBar android:id="@+id/exportBar" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp" android:visibility="gone" />
+    <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="" android:textColor="@color/muted" android:textSize="12sp" />
+</LinearLayout>
