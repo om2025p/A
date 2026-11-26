@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل زرد کردن ریزتراکنش</title>
+<style>
+  :root{
+    --bg:#0e1422; --panel:#161e30; --panel2:#1c2540; --line:#293450;
+    --txt:#e9eefb; --muted:#8f9dbd; --accent:#4f8cff; --accent2:#8b5cf6;
+    --ok:#2fbf71; --warn:#f5b942; --err:#ef5b5b; --yellow:#ffec3c;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:radial-gradient(1100px 520px at 85% -10%, #1c2947 0%, var(--bg) 55%);
+    color:var(--txt); font-family:Vazirmatn,"IRANSans",Tahoma,"Segoe UI",sans-serif;
+    display:flex; flex-direction:column; height:100vh; overflow:hidden;
+  }
+  header{
+    display:flex; align-items:center; gap:14px; padding:12px 18px; flex-wrap:wrap;
+    border-bottom:1px solid var(--line); background:rgba(22,30,48,.85); backdrop-filter:blur(6px);
+  }
+  .brand{display:flex; align-items:center; gap:10px}
+  .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:19px;
+    background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  .brand b{font-size:15px}
+  .brand span{display:block; font-size:11.5px; color:var(--muted); margin-top:2px}
+  .grow{flex:1}
+  select,input[type=text],input[type=number]{
+    background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:10px;
+    padding:8px 10px; font-family:inherit; font-size:13px; outline:none;
+  }
+  select:focus,input:focus{border-color:var(--accent)}
+  .btn{
+    background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:10px;
+    padding:8px 13px; font-family:inherit; font-size:13px; cursor:pointer; transition:.15s;
+  }
+  .btn:hover{border-color:var(--accent); background:#22304f}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2)); border:0; font-weight:600}
+  .btn.primary:disabled{opacity:.5; cursor:not-allowed}
+  .btn.ghost{background:transparent}
+  .btn.small{padding:5px 9px; font-size:12px}
+  main{flex:1; display:flex; min-height:0}
+  aside{
+    width:320px; min-width:270px; border-left:1px solid var(--line); background:var(--panel);
+    display:flex; flex-direction:column; min-height:0;
+  }
+  .aside-head{padding:12px 14px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:9px}
+  .aside-head h2{margin:0; font-size:13.5px; color:var(--muted); font-weight:600}
+  .search{display:flex; gap:8px}
+  .search input{flex:1}
+  .week{display:flex; gap:6px; flex-wrap:wrap}
+  .counts{display:flex; gap:12px; font-size:11.5px; color:var(--muted); flex-wrap:wrap}
+  .counts b{color:var(--txt)}
+  .date-list{flex:1; overflow-y:auto; padding:8px 10px 16px}
+  .date-item{
+    display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:10px; cursor:pointer;
+    border:1px solid transparent; font-size:13px; transition:.12s;
+  }
+  .date-item:hover{background:var(--panel2)}
+  .date-item.on{background:#2a3556; border-color:var(--accent)}
+  .box{
+    width:17px;height:17px;border-radius:5px;border:1.5px solid #46608f; display:grid;place-items:center;
+    font-size:11px; color:#0e1422; flex:0 0 auto;
+  }
+  .date-item.on .box{background:var(--yellow); border-color:var(--yellow)}
+  .date-item .d{flex:1; direction:ltr; text-align:right; font-variant-numeric:tabular-nums}
+  .date-item .n{font-size:11px; color:var(--muted); background:#101a2e; border-radius:20px; padding:2px 8px}
+  .date-item.on .n{color:#cfd9f2}
+  .empty{padding:20px 10px; text-align:center; color:var(--muted); font-size:12.5px; line-height:2}
+  .viewer{flex:1; display:flex; flex-direction:column; min-width:0; background:#0b1120}
+  .viewer-bar{
+    display:flex; align-items:center; gap:8px; padding:9px 14px; border-bottom:1px solid var(--line);
+    background:var(--panel); flex-wrap:wrap; font-size:12.5px;
+  }
+  .viewer-bar .sep{width:1px;height:20px;background:var(--line)}
+  .viewer-bar .info{color:var(--muted)}
+  .viewer-bar .info b{color:var(--txt)}
+  .canvas{
+    flex:1; overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding:14px;
+  }
+  .canvas img{
+    max-width:100%; height:auto; background:#fff; border-radius:8px;
+    box-shadow:0 12px 40px rgba(0,0,0,.45);
+  }
+  .canvas .placeholder{color:var(--muted); margin-top:60px; text-align:center; line-height:2; font-size:13px}
+  footer{
+    border-top:1px solid var(--line); background:rgba(22,30,48,.92); padding:10px 18px;
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  }
+  footer label{font-size:12.5px; color:var(--muted); display:flex; align-items:center; gap:6px}
+  .bar{height:7px; border-radius:8px; background:#233054; overflow:hidden; width:180px}
+  .bar > i{display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .2s}
+  .status{font-size:12.5px; color:var(--muted)}
+  .status.ok{color:var(--ok)} .status.err{color:var(--err)}
+  a.dl{
+    font-size:12.5px; color:#0e1422; background:var(--ok); padding:8px 13px; border-radius:10px;
+    text-decoration:none; font-weight:600;
+  }
+  a.dl.pdf{background:#66d9c0}
+  .hidden{display:none !important}
+  .toast{
+    position:fixed; bottom:74px; left:50%; transform:translateX(-50%);
+    background:#222f4d; border:1px solid var(--line); color:var(--txt); padding:10px 16px;
+    border-radius:12px; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.35); z-index:50;
+  }
+  .toast.err{border-color:var(--err)}
+  .tabs{display:flex; gap:6px; margin:8px 0 6px}
+  .tab{flex:1; background:var(--panel2); border:1px solid var(--line); color:var(--muted);
+    border-radius:9px; padding:7px; font-family:inherit; font-size:12.5px; cursor:pointer}
+  .tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; border-color:transparent}
+  .filters{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px}
+  .filters input,.filters select{font-size:12px; padding:7px 8px; width:100%}
+  .tx-list{flex:1; overflow:auto; padding:2px 10px 12px; display:flex; flex-direction:column; gap:5px}
+  .tx{display:grid; grid-template-columns:18px 1fr auto; gap:8px; align-items:center; padding:8px 9px;
+    border:1px solid var(--line); border-radius:10px; background:var(--panel2); cursor:pointer; font-size:12px}
+  .tx.on{border-color:var(--accent); background:#20304f}
+  .tx .box{width:16px; height:16px; border-radius:5px; border:1px solid var(--line); display:grid; place-items:center; font-size:11px}
+  .tx.on .box{background:var(--accent); border-color:var(--accent)}
+  .tx .amt{font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums}
+  .tx .amt.dep{color:var(--ok)}
+  .tx .amt.wd{color:var(--err)}
+  .tx .sub{color:var(--muted); font-size:11px; margin-top:2px}
+  .tx .warn{color:var(--warn)}
+  .tx .chip{background:#2a3654; color:var(--muted); border-radius:6px; padding:1px 5px; font-size:10px}
+  .filters .wide{grid-column:span 2}
+  .hint{font-size:11.5px; color:var(--muted); padding:0 10px 6px; line-height:1.7}
+  .hint b{color:var(--txt)}
+  .chk{display:flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); grid-column:span 2}
+  .chk input{width:auto}
+  .more{width:100%}
+  @media (max-width: 860px){
+    body{height:auto; min-height:100vh; overflow:auto}
+    main{flex-direction:column; min-height:0}
+    aside{width:auto; max-height:42vh; border-left:0; border-bottom:1px solid var(--line)}
+    .viewer{min-height:56vh}
+    .viewer-bar{overflow-x:auto}
+    .date-item{padding:11px 10px; font-size:13.5px}
+    .btn{padding:9px 13px}
+    footer{position:sticky; bottom:0; z-index:20; gap:10px; padding:10px 12px}
+    footer label{font-size:12px}
+    .bar{width:100%}
+    a.dl{flex:1; text-align:center}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">🏦</div>
+    <div>
+      <b>پنل زرد کردن ریزتراکنش</b>
+      <span>انتخاب روزها ‹ زرد شدن سطرها ‹ خروجی تصویر با کیفیت</span>
+    </div>
+  </div>
+  <div class="grow"></div>
+  <select id="fileSelect" title="فایل"></select>
+  <button class="btn" id="uploadBtn">افزودن فایل</button>
+  <input type="file" id="fileInput" class="hidden" accept=".pdf,.zip" multiple>
+</header>
+
+<main>
+  <aside>
+    <div class="aside-head">
+      <h2>روزهای تراکنش</h2>
+      <div class="search">
+        <input type="text" id="search" placeholder="جست‌وجوی تاریخ مثل 1402/02/08">
+      </div>
+      <div class="week">
+        <button class="btn small" id="selectAll">انتخاب همه</button>
+        <button class="btn small" id="clearAll">پاک کردن</button>
+        <button class="btn small ghost" id="sortBtn">جدید ‹ قدیم</button>
+      </div>
+      <div class="counts">
+        <div>انتخاب‌شده: <b id="selCount">0</b> روز</div>
+        <div>سطرها: <b id="selRows">0</b></div>
+        <div>کل روزها: <b id="allDates">0</b></div>
+        <div>تراکنش: <b id="selTx">0</b></div>
+      </div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" id="tabDates">روزها</button>
+      <button class="tab" id="tabTx">تراکنش‌ها</button>
+    </div>
+    <div class="filters hidden" id="txFilters">
+      <input type="text" id="textFilter" class="wide"
+             placeholder="شماره کارت، شبا یا نام… (همه‌ی صفحات)">
+      <input type="text" id="cardFilter" placeholder="۴ رقم آخر کارت">
+      <select id="typeFilter">
+        <option value="all">واریز و برداشت</option>
+        <option value="dep">فقط واریز</option>
+        <option value="wd">فقط برداشت</option>
+      </select>
+      <input type="text" id="amtMin" placeholder="از مبلغ">
+      <input type="text" id="amtMax" placeholder="تا مبلغ">
+      <label class="chk"><input type="checkbox" id="fullCard"> کارت کامل</label>
+    </div>
+    <div class="date-list" id="dateList">
+      <div class="empty">فایلی انتخاب نشده است</div>
+    </div>
+    <div class="hint hidden" id="txHint"></div>
+    <div class="tx-list hidden" id="txList"></div>
+  </aside>
+
+  <section class="viewer">
+    <div class="viewer-bar">
+      <button class="btn small" id="prevPage">‹ قبلی</button>
+      <span class="info">صفحه <b id="pageNo">1</b> از <b id="pageTotal">0</b></span>
+      <button class="btn small" id="nextPage">بعدی ›</button>
+      <div class="sep"></div>
+      <button class="btn small" id="jumpZ">صفحه‌ی زرددار</button>
+      <div class="sep"></div>
+      <label style="font-size:12.5px;color:var(--muted)">کیفیت پیش‌نمایش
+        <select id="previewDpi">
+          <option value="100">۱۰۰</option>
+          <option value="130" selected>۱۳۰</option>
+          <option value="170">۱۷۰</option>
+        </select>
+      </label>
+      <div class="grow"></div>
+      <span class="info" id="pageNote"></span>
+    </div>
+    <div class="canvas" id="canvas">
+      <div class="placeholder">یک فایل انتخاب کن تا صفحه‌هایش را ببینی</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <label>کیفیت خروجی
+    <select id="exportDpi">
+      <option value="200">۲۰۰ DPI (سبک)</option>
+      <option value="300" selected>۳۰۰ DPI (پیشنهادی)</option>
+      <option value="400">۴۰۰ DPI (چاپی)</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="onlyMarked"> فقط صفحاتی که زرد دارند</label>
+  <label><input type="checkbox" id="wantPdf" checked> PDF تک‌فایل</label>
+  <button class="btn primary" id="exportBtn">ساخت خروجی</button>
+  <div class="bar hidden" id="progressBar"><i></i></div>
+  <span class="status" id="status"></span>
+  <div class="grow"></div>
+  <a class="dl hidden" id="dlZip" href="#">دانلود تصاویر (ZIP)</a>
+  <a class="dl pdf hidden" id="dlPdf" href="#">دانلود PDF</a>
+</footer>
+
+<script>
+const KEY = new URLSearchParams(location.search).get('k') || localStorage.getItem('panelKey') || '';
+if (KEY) localStorage.setItem('panelKey', KEY);
+
+const el = id => document.getElementById(id);
+const state = {
+  files: [], id: null, scan: null, selected: new Set(), rows: new Set(),
+  page: 1, sortDesc: true, blobUrl: null, tab: 'dates', txLimit: 150, fullCard: false,
+};
+
+const faDigits = s => String(s).replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+const toLatin = s => String(s).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+                            .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const human = n => n > 1048576 ? (n/1048576).toFixed(1) + ' مگابایت'
+                 : n > 1024 ? (n/1024).toFixed(0) + ' کیلوبایت' : n + ' بایت';
+const url = p => p + (p.includes('?') ? '&' : '?') + 'k=' + encodeURIComponent(KEY);
+
+function toast(msg, isError) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (isError ? ' err' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3600);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(url(path), {headers: {'X-KEY': KEY, 'Content-Type': 'application/json'}, ...options});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('خطا ' + res.status));
+  return data;
+}
+
+async function loadFiles() {
+  const data = await api('/api/files');
+  state.files = data.files || [];
+  const sel = el('fileSelect');
+  sel.innerHTML = '';
+  if (!state.files.length) {
+    sel.innerHTML = '<option value="">فایلی موجود نیست</option>';
+    return;
+  }
+  for (const f of state.files) {
+    const o = document.createElement('option');
+    o.value = f.id;
+    o.textContent = `${f.name} — ${faDigits(f.pages)} صفحه`;
+    sel.appendChild(o);
+  }
+  const remember = localStorage.getItem('panelFile');
+  const pick = state.files.find(f => f.id === remember) || state.files[0];
+  sel.value = pick.id;
+  await selectFile(pick.id);
+}
+
+async function selectFile(id) {
+  if (!id) return;
+  state.id = id;
+  state.page = 1;
+  localStorage.setItem('panelFile', id);
+  el('status').textContent = 'در حال تحلیل فایل…';
+  el('status').className = 'status';
+  let scan;
+  try {
+    scan = await api('/api/scan?id=' + encodeURIComponent(id));
+  } catch (e) {
+    el('status').textContent = '';
+    toast(e.message, true);
+    return;
+  }
+  state.scan = scan;
+  const saved = JSON.parse(localStorage.getItem('sel:' + id) || '[]');
+  state.selected = new Set(saved.filter(d => d in (scan.dates || {})));
+  const savedRows = JSON.parse(localStorage.getItem('selr:' + id) || '[]');
+  const known = new Set((scan.rows || []).map(r => r.key));
+  state.rows = new Set(savedRows.filter(k => known.has(k)));
+  el('pageTotal').textContent = faDigits(scan.pages);
+  el('status').textContent = '';
+  renderDates();
+  renderTx();
+  renderPreview();
+  if (scan.fallback_pages && scan.fallback_pages.length) {
+    toast('در ' + faDigits(scan.fallback_pages.length) + ' صفحه خطوط جدول پیدا نشد؛ از حالت تقریبی استفاده شد.', true);
+  }
+}
+
+function pageDatesOf(date) {
+  const out = [];
+  for (const p of state.scan.page_dates) if (p.dates[date]) out.push(p.page);
+  return out;
+}
+
+function renderDates() {
+  const scan = state.scan;
+  const list = el('dateList');
+  if (!scan) return;
+  const q = toLatin(el('search').value.trim());
+  let dates = Object.keys(scan.dates || {}).filter(d => !q || d.includes(q));
+  dates.sort((a, b) => state.sortDesc ? (a < b ? 1 : -1) : (a < b ? -1 : 1));
+  list.innerHTML = '';
+  if (!dates.length) {
+    list.innerHTML = '<div class="empty">تاریخی مطابق جست‌وجو نیست</div>';
+    return;
+  }
+  for (const d of dates) {
+    const item = document.createElement('div');
+    const on = state.selected.has(d);
+    item.className = 'date-item' + (on ? ' on' : '');
+    item.innerHTML = `<div class="box">${on ? '✓' : ''}</div>
+                      <div class="d">${d}</div>
+                      <div class="n">${faDigits(scan.dates[d])} سطر</div>`;
+    item.onclick = () => {
+      if (state.selected.has(d)) state.selected.delete(d); else state.selected.add(d);
+      persistSelection();
+      renderDates();
+      renderPreview(true);
+    };
+    list.appendChild(item);
+  }
+  el('allDates').textContent = faDigits(Object.keys(scan.dates || {}).length);
+  updateCounts();
+}
+
+function persistSelection() {
+  localStorage.setItem('sel:' + state.id, JSON.stringify([...state.selected]));
+  localStorage.setItem('selr:' + state.id, JSON.stringify([...state.rows]));
+}
+
+function txAmount(r) { return r.deposit || r.withdraw || 0; }
+function txKind(r) { return r.deposit ? 'dep' : 'wd'; }
+function txSub(r) {
+  const bits = [`صفحه ${faDigits(r.page)}`];
+  if (r.card) bits.push(state.fullCard ? r.card : r.card.slice(-4));
+  if (r.balance != null) bits.push('مانده ' + faDigits(r.balance.toLocaleString('en-US')));
+  return bits.join(' · ');
+}
+
+function normText(text) {
+  return toLatin(String(text || ''))
+    .replace(/\u064a/g, 'ی').replace(/\u0643/g, 'ک').replace(/\u200c/g, '')
+    .toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+// Free search covers card numbers, shaba/IBAN, amounts, reference numbers and names.
+function matchesFree(row, query) {
+  const hay = normText(`${row.text || ''} ${row.desc || ''} ${row.card || ''}`);
+  if (hay.includes(query)) return true;
+  const digits = query.replace(/\D/g, '');
+  if (digits.length < 3) return false;
+  const tokens = hay.match(/\d{3,}/g) || [];
+  if (tokens.some(t => t.length >= 12 && t.includes(digits))) return true;
+  if (tokens.some(t => t === digits)) return true;
+  if (digits.length >= 12) return hay.replace(/\D/g, '').includes(digits);
+  return tokens.some(t => t.includes(digits));
+}
+
+function filteredRows() {
+  const scan = state.scan;
+  if (!scan) return [];
+  const free = normText(el('textFilter').value);
+  const q = toLatin(el('cardFilter').value.trim()).replace(/\D/g, '');
+  const type = el('typeFilter').value;
+  const min = Number(toLatin(el('amtMin').value).replace(/\D/g, '') || 0);
+  const max = Number(toLatin(el('amtMax').value).replace(/\D/g, '') || 0);
+  return (scan.rows || []).filter(r => {
+    if (free && !matchesFree(r, free)) return false;
+    if (q && !(r.card || '').endsWith(q)) return false;
+    if (type !== 'all' && txKind(r) !== type) return false;
+    const amount = txAmount(r);
+    if (min && amount < min) return false;
+    if (max && amount > max) return false;
+    return true;
+  });
+}
+
+function renderTx() {
+  const list = el('txList');
+  if (!state.scan) { list.innerHTML = '<div class="empty">فایلی انتخاب نشده است</div>'; return; }
+  const rows = filteredRows();
+  const free = normText(el('textFilter').value);
+  const freeDigits = free.replace(/\D/g, '');
+  const total = (state.scan.rows || []).length;
+  const hint = el('txHint');
+  hint.classList.remove('hidden');
+  if (rows.length) {
+    const pages = new Set(rows.map(r => r.page)).size;
+    hint.innerHTML = `<b>${faDigits(rows.length)}</b> نتیجه از ${faDigits(total)} تراکنش،` +
+      ` در <b>${faDigits(pages)}</b> صفحه — با «انتخاب همه» همه را تیک بزن.`;
+  } else if (el('textFilter').value.trim()) {
+    hint.innerHTML = 'سطر تراکنشی مطابق نبود. اگر نام صاحب حساب یا متن سرصفحه را می‌جویی، ' +
+      'آن متن در سرصفحه‌ی همه‌ی صفحه‌ها تکرار می‌شود؛ از تب «روزها» تاریخ‌ها را انتخاب کن.';
+  } else {
+    hint.innerHTML = '';
+  }
+  list.innerHTML = '';
+  if (!rows.length) {
+    list.innerHTML = '<div class="empty">تراکنشی با این فیلتر نیست</div>';
+  }
+  for (const r of rows.slice(0, state.txLimit)) {
+    const on = state.rows.has(r.key);
+    const item = document.createElement('div');
+    item.className = 'tx' + (on ? ' on' : '');
+    const amount = txAmount(r);
+    const sign = r.deposit ? '+' : (r.withdraw ? '−' : '');
+    const warn = r.ok === false ? ' <span class="warn" title="زنجیره‌ی مانده تأیید نشد">⚠</span>' : '';
+    const inCard = freeDigits && r.card && r.card.includes(freeDigits);
+    const chip = free && !inCard ? ' <span class="chip" title="شماره/متن جست‌وجو در متن سطر آمده، نه در ستون کارت">در متن</span>' : '';
+    item.innerHTML = `<div class="box">${on ? '✓' : ''}</div>
+      <div>
+        <div>${r.date}${r.time ? ' · ' + r.time : ''}${chip}${warn}</div>
+        <div class="sub">${txSub(r)}</div>
+      </div>
+      <div class="amt ${r.deposit ? 'dep' : 'wd'}">${sign}${faDigits(amount.toLocaleString('en-US'))}</div>`;
+    item.onclick = () => {
+      if (state.rows.has(r.key)) state.rows.delete(r.key); else state.rows.add(r.key);
+      persistSelection();
+      state.page = r.page;
+      renderTx();
+      renderPreview(true);
+    };
+    list.appendChild(item);
+  }
+  if (rows.length > state.txLimit) {
+    const more = document.createElement('button');
+    more.className = 'btn small more';
+    more.textContent = `نمایش بیشتر (${faDigits(rows.length - state.txLimit)} باقی‌مانده)`;
+    more.onclick = () => { state.txLimit += 200; renderTx(); };
+    list.appendChild(more);
+  }
+  updateCounts();
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  el('tabDates').classList.toggle('active', tab === 'dates');
+  el('tabTx').classList.toggle('active', tab === 'tx');
+  el('dateList').classList.toggle('hidden', tab !== 'dates');
+  el('txList').classList.toggle('hidden', tab !== 'tx');
+  el('txFilters').classList.toggle('hidden', tab !== 'tx');
+  el('txHint').classList.toggle('hidden', tab !== 'tx');
+  el('search').parentElement.classList.toggle('hidden', tab !== 'dates');
+  if (tab === 'tx') renderTx();
+}
+
+function updateCounts() {
+  const scan = state.scan;
+  let rows = 0;
+  for (const d of state.selected) rows += (scan ? (scan.dates[d] || 0) : 0);
+  el('selCount').textContent = faDigits(state.selected.size);
+  el('selRows').textContent = faDigits(rows);
+  el('selTx').textContent = faDigits(state.rows.size);
+}
+
+function selectedRowPages() {
+  if (!state.scan) return new Set();
+  return new Set((state.scan.rows || []).filter(r => state.rows.has(r.key)).map(r => r.page));
+}
+
+function markedPages() {
+  if (!state.scan) return [];
+  const fromRows = selectedRowPages();
+  return state.scan.page_dates
+    .filter(p => fromRows.has(p.page) || Object.keys(p.dates).some(d => state.selected.has(d)))
+    .map(p => p.page);
+}
+
+async function renderPreview(scrollTop) {
+  const canvas = el('canvas');
+  if (!state.scan) return;
+  el('pageNo').textContent = faDigits(state.page);
+  const pdf = state.files.find(f => f.id === state.id);
+  const body = JSON.stringify({id: state.id, page: state.page, dates: [...state.selected],
+                               rows: [...state.rows], dpi: Number(el('previewDpi').value)});
+  try {
+    const res = await fetch(url('/api/preview'), {method: 'POST', headers: {'X-KEY': KEY}, body});
+    if (!res.ok) throw new Error('پیش‌نمایش ناموفق بود');
+    const blob = await res.blob();
+    if (state.blobUrl) URL.revokeObjectURL(state.blobUrl);
+    state.blobUrl = URL.createObjectURL(blob);
+    canvas.innerHTML = '';
+    const img = new Image();
+    img.src = state.blobUrl;
+    img.alt = 'صفحه ' + state.page;
+    canvas.appendChild(img);
+    if (scrollTop) canvas.scrollTop = 0;
+
+    const pd = state.scan.page_dates.find(p => p.page === state.page);
+    const mine = pd ? Object.keys(pd.dates).filter(d => state.selected.has(d)) : [];
+    const myRows = (state.scan.rows || []).filter(r => r.page === state.page && state.rows.has(r.key)).length;
+    const parts = [];
+    if (mine.length) parts.push(`${faDigits(mine.length)} روز`);
+    if (myRows) parts.push(`${faDigits(myRows)} تراکنش`);
+    el('pageNote').innerHTML = parts.length
+      ? `این صفحه: <b>${parts.join(' و ')}</b> زرد دارد`
+      : 'این صفحه زرد ندارد';
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function goPage(n) {
+  if (!state.scan) return;
+  state.page = Math.min(Math.max(1, n), state.scan.pages);
+  renderPreview(true);
+}
+
+function nextMarkedPage() {
+  const pages = markedPages();
+  if (!pages.length) { toast('هیچ روزی انتخاب نشده است', true); return; }
+  const next = pages.find(p => p > state.page) ?? pages[0];
+  goPage(next);
+}
+
+async function doExport() {
+  if (!state.selected.size && !state.rows.size) { toast('اول چند روز یا چند تراکنش را انتخاب کن', true); return; }
+  const btn = el('exportBtn');
+  btn.disabled = true;
+  el('dlZip').classList.add('hidden');
+  el('dlPdf').classList.add('hidden');
+  el('progressBar').classList.remove('hidden');
+  el('progressBar').firstElementChild.style.width = '0%';
+  el('status').className = 'status';
+  el('status').textContent = 'در حال آماده‌سازی…';
+  try {
+    const {job} = await api('/api/export', {
+      method: 'POST',
+      body: JSON.stringify({id: state.id, dates: [...state.selected], rows: [...state.rows],
+                            dpi: Number(el('exportDpi').value),
+                            only_marked: el('onlyMarked').checked,
+                            pdf: el('wantPdf').checked})
+    });
+    pollJob(job);
+  } catch (e) {
+    btn.disabled = false;
+    el('status').className = 'status err';
+    el('status').textContent = e.message;
+  }
+}
+
+async function pollJob(job) {
+  localStorage.setItem('pendingJob', job);
+  el('exportBtn').disabled = true;
+  el('progressBar').classList.remove('hidden');
+  const tick = async () => {
+    let data;
+    try {
+      data = await api('/api/job/' + job);
+    } catch (e) {
+      localStorage.removeItem('pendingJob');
+      el('status').className = 'status err';
+      el('status').textContent = 'ساخت خروجی قبلی پیدا نشد؛ دوباره بزن.';
+      el('exportBtn').disabled = false;
+      el('progressBar').classList.add('hidden');
+      return;
+    }
+    if (data.total) {
+      const pct = Math.round(data.done / data.total * 100);
+      el('progressBar').firstElementChild.style.width = pct + '%';
+      el('status').textContent = data.done < data.total
+        ? `رندر صفحه ${faDigits(data.done)} از ${faDigits(data.total)}`
+        : 'در حال بسته‌بندی فایل‌ها…';
+    }
+    if (data.status === 'running') { setTimeout(tick, 600); return; }
+    el('exportBtn').disabled = false;
+    localStorage.removeItem('pendingJob');
+    if (data.status === 'error') {
+      el('status').className = 'status err';
+      el('status').textContent = data.error || 'خروجی ناموفق بود';
+      el('progressBar').classList.add('hidden');
+      return;
+    }
+    el('status').className = 'status ok';
+    el('status').textContent = `آماده شد — ${faDigits(data.pages)} صفحه، ${faDigits(data.marked_pages)} صفحه زرددار`;
+    const zip = el('dlZip');
+    zip.href = url(`/api/download?job=${job}&kind=zip`);
+    zip.textContent = `دانلود تصاویر (ZIP) — ${human(data.zip_bytes)}`;
+    zip.classList.remove('hidden');
+    if (data.has_pdf) {
+      const pdf = el('dlPdf');
+      pdf.href = url(`/api/download?job=${job}&kind=pdf`);
+      pdf.textContent = `دانلود PDF — ${human(data.pdf_bytes)}`;
+      pdf.classList.remove('hidden');
+    }
+    el('progressBar').classList.add('hidden');
+  };
+  tick();
+}
+
+async function uploadFiles(files) {
+  for (const f of files) {
+    el('status').className = 'status';
+    el('status').textContent = 'در حال آپلود ' + f.name + '…';
+    try {
+      const res = await fetch(url('/api/upload?name=' + encodeURIComponent(f.name)),
+                              {method: 'POST', headers: {'X-KEY': KEY}, body: f});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'آپلود ناموفق');
+      toast('ذخیره شد: ' + (data.added || []).join(', '));
+      await loadFiles();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+  el('status').textContent = '';
+}
+
+el('fileSelect').onchange = e => selectFile(e.target.value);
+el('search').oninput = () => renderDates();
+el('selectAll').onclick = () => {
+  if (state.tab === 'tx') {
+    for (const r of filteredRows()) state.rows.add(r.key);
+    persistSelection(); renderTx(); renderPreview(true);
+    return;
+  }
+  const q = toLatin(el('search').value.trim());
+  for (const d of Object.keys(state.scan.dates)) if (!q || d.includes(q)) state.selected.add(d);
+  persistSelection(); renderDates(); renderPreview(true);
+};
+el('clearAll').onclick = () => {
+  if (state.tab === 'tx') {
+    state.rows.clear();
+    persistSelection(); renderTx(); renderPreview(true);
+    return;
+  }
+  state.selected.clear();
+  persistSelection(); renderDates(); renderPreview(true);
+};
+el('tabDates').onclick = () => setTab('dates');
+el('tabTx').onclick = () => setTab('tx');
+for (const id of ['textFilter', 'cardFilter', 'amtMin', 'amtMax']) {
+  el(id).oninput = () => { state.txLimit = 150; renderTx(); };
+}
+el('typeFilter').onchange = () => { state.txLimit = 150; renderTx(); };
+el('fullCard').onchange = () => { state.fullCard = el('fullCard').checked; renderTx(); };
+el('sortBtn').onclick = () => {
+  state.sortDesc = !state.sortDesc;
+  el('sortBtn').textContent = state.sortDesc ? 'جدید ‹ قدیم' : 'قدیم ‹ جدید';
+  renderDates();
+};
+el('prevPage').onclick = () => goPage(state.page - 1);
+el('nextPage').onclick = () => goPage(state.page + 1);
+el('jumpZ').onclick = nextMarkedPage;
+el('previewDpi').onchange = () => renderPreview();
+el('exportBtn').onclick = doExport;
+el('uploadBtn').onclick = () => el('fileInput').click();
+el('fileInput').onchange = e => { uploadFiles([...e.target.files]); e.target.value = ''; };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowLeft') goPage(state.page + 1);
+  if (e.key === 'ArrowRight') goPage(state.page - 1);
+});
+
+loadFiles().catch(e => toast(e.message, true));
+
+const pending = localStorage.getItem('pendingJob');
+if (pending) pollJob(pending);
+</script>
+</body>
+</html>
