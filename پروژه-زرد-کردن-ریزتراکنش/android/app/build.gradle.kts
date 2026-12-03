@@ -6,9 +6,9 @@ android {
     defaultConfig {
         applicationId = "ir.om.highlight"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        targetSdk = 33
+        versionCode = 3
+        versionName = "1.1"
     }
     buildTypes {
         release { isMinifyEnabled = false }
@@ -19,7 +19,13 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     sourceSets["main"].java.srcDirs("src/main/java", "../engine/src/main/kotlin")
-    packaging { resources.excludes += setOf("META-INF/*.kotlin_module") }
+    packaging {
+        resources.excludes += setOf(
+            "META-INF/*.kotlin_module",
+            // BouncyCastle post-quantum tables are only needed for encrypted/signed PDFs.
+            "org/bouncycastle/**",
+        )
+    }
 }
 
 dependencies {
