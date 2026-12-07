@@ -1,0 +1,65 @@
+package ir.imana.messenger.sms
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.provider.Telephony
+import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.util.Notifications
+import ir.imana.messenger.util.PhoneNumbers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class SmsReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) return
+
+        val messages = try {
+            Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        } catch (_: Throwable) {
+            null
+        } ?: return
+        if (messages.isEmpty()) return
+
+        val subscriptionId = intent.getIntExtra("subscription", -1)
+            .takeIf { it > 0 } ?: intent.getIntExtra("subId", -1)
+
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val locator = ServiceLocator.get(context)
+                val grouped = LinkedHashMap<String, StringBuilder>()
+
+                messages.forEach { sms ->
+                    val address = sms.originatingAddress
+                        ?: sms.displayOriginatingAddress
+                        ?: return@forEach
+                    grouped.getOrPut(address) { StringBuilder() }
+                        .append(sms.messageBody ?: "")
+                }
+
+                val notificationsEnabled = locator.settings.notificationsEnabled.first()
+
+                grouped.forEach { (address, bodyBuilder) ->
+                    if (locator.smsRepo.isBlocked(address)) return@forEach
+                    val body = bodyBuilder.toString()
+                    val date = System.currentTimeMillis()
+                    locator.smsRepo.insertIncoming(address, body, date, subscriptionId)
+
+                    if (notificationsEnabled) {
+                        val name = locator.contacts.nameFor(address)
+                        val threadId = PhoneNumbers.threadIdFor(context, address) ?: 0L
+                        Notifications.showIncoming(context, address, name, body, threadId)
+                    }
+                }
+                locator.smsRepo.refresh()
+            } catch (_: Throwable) {
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">پیام‌رسان ایمانا</string>
+    <string name="tab_conversations">گفتگوها</string>
+    <string name="tab_contacts">مخاطبین</string>
+    <string name="tab_settings">تنظیمات</string>
+</resources>

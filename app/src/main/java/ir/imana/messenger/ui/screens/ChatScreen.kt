@@ -1,0 +1,552 @@
+package ir.imana.messenger.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import ir.imana.messenger.data.model.Message
+import ir.imana.messenger.data.model.OutboxState
+import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.sms.GsmUtils
+import ir.imana.messenger.util.PhoneNumbers
+import ir.imana.messenger.util.SimInfo
+import ir.imana.messenger.util.SimUtils
+import ir.imana.messenger.util.TimeFormat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class PendingUi(
+    val batchId: String,
+    val remainingSeconds: Long,
+    val count: Int,
+)
+
+class ChatViewModel(
+    app: Application,
+    val threadId: Long,
+    val address: String,
+    val extraRecipients: List<String> = emptyList(),
+) : AndroidViewModel(app) {
+
+    private val locator = ServiceLocator.get(app)
+
+    val allRecipients: List<String> =
+        (listOf(address) + extraRecipients).filter { it.isNotBlank() }
+
+    val messages: StateFlow<List<Message>> =
+        locator.smsRepo.messagesFlow(threadId, address)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _displayName = MutableStateFlow<String?>(null)
+    val displayName: StateFlow<String?> = _displayName
+
+    val subId = MutableStateFlow(SimUtils.defaultSmsSubscriptionId(app))
+
+    private val ticker = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(300)
+        }
+    }
+
+    val pending: StateFlow<PendingUi?> = combine(
+        locator.db.outboxDao().activeFlow(),
+        ticker,
+    ) { list, now ->
+        val mine = list.filter { msg ->
+            allRecipients.any { PhoneNumbers.sameNumber(msg.recipients, it) }
+        }
+        if (mine.isEmpty()) {
+            null
+        } else {
+            val nearest = mine.minByOrNull { it.sendAt }
+            if (nearest == null) {
+                null
+            } else {
+                PendingUi(
+                    batchId = nearest.batchId,
+                    remainingSeconds = ((nearest.sendAt - now) / 1000L).coerceAtLeast(0L),
+                    count = mine.size,
+                )
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        viewModelScope.launch { _displayName.value = locator.contacts.nameFor(address) }
+        if (threadId > 0) {
+            viewModelScope.launch { locator.smsRepo.markThreadRead(threadId) }
+        }
+    }
+
+    fun send(text: String) {
+        val body = text.trim()
+        if (body.isEmpty()) return
+        viewModelScope.launch {
+            locator.outbox.enqueue(allRecipients, body, subId.value)
+        }
+    }
+
+    fun cancel(batchId: String) {
+        viewModelScope.launch { locator.outbox.cancelBatch(batchId) }
+    }
+
+    fun retry(message: Message) {
+        viewModelScope.launch {
+            message.outboxId?.let { locator.db.outboxDao().delete(it) }
+            if (message.id > 0) locator.smsRepo.deleteMessage(message.id)
+            locator.outbox.enqueue(allRecipients, message.body, subId.value)
+        }
+    }
+
+    fun delete(message: Message) {
+        viewModelScope.launch {
+            if (message.id > 0) locator.smsRepo.deleteMessage(message.id)
+            message.outboxId?.let { locator.db.outboxDao().delete(it) }
+        }
+    }
+
+    fun selectSub(id: Int) {
+        subId.value = id
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    threadId: Long,
+    address: String,
+    extraRecipients: List<String> = emptyList(),
+    initialBody: String? = null,
+    onBack: () -> Unit,
+) {
+    val app = LocalContext.current.applicationContext as Application
+    val vm: ChatViewModel = viewModel(
+        key = "chat-$threadId-$address-${extraRecipients.size}",
+        factory = viewModelFactory {
+            initializer { ChatViewModel(app, threadId, address, extraRecipients) }
+        },
+    )
+
+    val messages by vm.messages.collectAsState()
+    val pending by vm.pending.collectAsState()
+    val name by vm.displayName.collectAsState()
+    val selectedSub by vm.subId.collectAsState()
+
+    var text by remember { mutableStateOf(initialBody ?: "") }
+    var sims by remember { mutableStateOf<List<SimInfo>>(emptyList()) }
+    var simDialog by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) { sims = SimUtils.availableSims(context) }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    val segments = remember(text) { GsmUtils.analyze(text) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            name ?: address,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (name != null) {
+                            Text(
+                                address,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "بازگشت")
+                    }
+                },
+                actions = {
+                    if (sims.size > 1) {
+                        IconButton(onClick = { simDialog = true }) {
+                            Icon(Icons.Filled.SimCard, contentDescription = "انتخاب سیم‌کارت")
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Column(Modifier.imePadding()) {
+                pending?.let { p ->
+                    PendingBar(pending = p, onCancel = { vm.cancel(p.batchId) })
+                }
+                Composer(
+                    text = text,
+                    onTextChange = { text = it },
+                    segments = segments,
+                    onSend = {
+                        vm.send(text)
+                        text = ""
+                    },
+                )
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 12.dp),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(messages.size) { index ->
+                val message = messages[index]
+                val previous = messages.getOrNull(index - 1)
+                val showDay = previous == null ||
+                    TimeFormat.dayLabel(previous.date) != TimeFormat.dayLabel(message.date)
+                if (showDay) {
+                    DaySeparator(TimeFormat.dayLabel(message.date))
+                }
+                MessageBubble(
+                    message = message,
+                    onRetry = { vm.retry(message) },
+                    onDelete = { vm.delete(message) },
+                )
+            }
+        }
+    }
+
+    if (simDialog) {
+        AlertDialog(
+            onDismissRequest = { simDialog = false },
+            title = { Text("ارسال با کدام سیم‌کارت؟") },
+            text = {
+                Column {
+                    sims.forEach { sim ->
+                        TextButton(onClick = {
+                            vm.selectSub(sim.id)
+                            simDialog = false
+                        }) {
+                            Text(
+                                sim.label + if (sim.id == selectedSub) "  ✓" else "",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { simDialog = false }) { Text("بستن") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DaySeparator(label: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PendingBar(pending: PendingUi, onCancel: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Schedule,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "ارسال در ${PhoneNumbers.toPersianDigits(pending.remainingSeconds.toString())} ثانیه — اگر پشیمانی لغو کن",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCancel) { Text("لغو ارسال") }
+            }
+            LinearProgressIndicator(
+                progress = { (pending.remainingSeconds / 30f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Composer(
+    text: String,
+    onTextChange: (String) -> Unit,
+    segments: GsmUtils.Segments,
+    onSend: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+            if (text.isNotEmpty()) {
+                Text(
+                    buildString {
+                        append(PhoneNumbers.toPersianDigits(segments.count.toString()))
+                        append(" قطعه")
+                        append(" · ")
+                        append(segments.encodingLabel)
+                        append(" · ")
+                        append(PhoneNumbers.toPersianDigits(segments.remainingInLastSegment.toString()))
+                        append(" کاراکتر باقی")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (segments.isMultipart) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (segments.isMultipart) {
+                    Text(
+                        "این متن در ${PhoneNumbers.toPersianDigits(segments.count.toString())} پیامک ارسال می‌شود؛ هزینه‌اش چند برابر یک پیامک است.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("پیام…") },
+                    maxLines = 5,
+                    shape = RoundedCornerShape(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = onSend,
+                    enabled = text.isNotBlank(),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(
+                            if (text.isNotBlank()) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            RoundedCornerShape(50),
+                        ),
+                ) {
+                    Icon(
+                        Icons.Filled.Send,
+                        contentDescription = "ارسال",
+                        tint = if (text.isNotBlank()) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(
+    message: Message,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val outgoing = !message.isIncoming
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+    ) {
+        Box {
+            Surface(
+                onClick = { menu = true },
+                shape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    topEnd = 18.dp,
+                    bottomStart = if (outgoing) 18.dp else 4.dp,
+                    bottomEnd = if (outgoing) 4.dp else 18.dp,
+                ),
+                color = if (outgoing) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .padding(
+                        start = if (outgoing) 40.dp else 0.dp,
+                        end = if (outgoing) 0.dp else 40.dp,
+                    ),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(
+                        message.body,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (outgoing) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            TimeFormat.clock(message.date),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (outgoing) {
+                            Spacer(Modifier.width(4.dp))
+                            StatusIcon(message)
+                        }
+                        if (outgoing && message.partsTotal > 1) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                PhoneNumbers.toPersianDigits(message.partsSent.toString()) +
+                                    "/" + PhoneNumbers.toPersianDigits(message.partsTotal.toString()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (outgoing && message.errorText != null) {
+                        Text(
+                            message.errorText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (message.failed) {
+                    DropdownMenuItem(
+                        text = { Text("تلاش مجدد") },
+                        leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onRetry()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("حذف پیام") },
+                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        onDelete()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusIcon(message: Message) {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    when {
+        message.failed -> Icon(
+            Icons.Filled.ErrorOutline,
+            contentDescription = "ناموفق",
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+
+        message.outboxState == OutboxState.QUEUED ||
+            message.outboxState == OutboxState.SENDING -> Icon(
+            Icons.Filled.Schedule,
+            contentDescription = "در صف ارسال",
+            modifier = Modifier.size(14.dp),
+            tint = tint,
+        )
+
+        message.outboxState == OutboxState.DELIVERED -> Icon(
+            Icons.Filled.DoneAll,
+            contentDescription = "تحویل شد",
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+
+        else -> Icon(
+            Icons.Filled.Check,
+            contentDescription = "ارسال شد",
+            modifier = Modifier.size(14.dp),
+            tint = tint,
+        )
+    }
+}

@@ -1,0 +1,384 @@
+package ir.imana.messenger.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Telephony
+import ir.imana.messenger.data.db.BlockedDao
+import ir.imana.messenger.data.db.OutboxDao
+import ir.imana.messenger.data.db.OutboxMessage
+import ir.imana.messenger.data.db.ThreadFlagDao
+import ir.imana.messenger.data.model.Conversation
+import ir.imana.messenger.data.model.Message
+import ir.imana.messenger.data.model.OutboxState
+import ir.imana.messenger.util.PhoneNumbers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
+
+class SmsRepository(
+    private val context: Context,
+    private val contacts: ContactsRepository,
+    private val outboxDao: OutboxDao,
+    private val threadFlagDao: ThreadFlagDao,
+    private val blockedDao: BlockedDao,
+) {
+
+    private val resolver = context.contentResolver
+    private val tick = MutableStateFlow(0L)
+    private val io = Dispatchers.IO
+
+    init {
+        try {
+            resolver.registerContentObserver(
+                Telephony.Sms.CONTENT_URI,
+                true,
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        tick.value = System.currentTimeMillis()
+                    }
+                },
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun refresh() {
+        tick.value = System.currentTimeMillis()
+    }
+
+    private data class Acc(
+        val threadId: Long,
+        var address: String,
+        var snippet: String,
+        var date: Long,
+        var unread: Int,
+        var count: Int,
+    )
+
+    fun conversationsFlow(): Flow<List<Conversation>> = combine(
+        tick,
+        threadFlagDao.all(),
+        blockedDao.all(),
+        outboxDao.visibleFlow(),
+    ) { _, flags, blocked, visible ->
+        withContext(io) {
+            val names = contacts.cacheSnapshot()
+            val map = LinkedHashMap<Long, Acc>()
+            val projection = arrayOf(
+                Telephony.Sms._ID,
+                Telephony.Sms.THREAD_ID,
+                Telephony.Sms.ADDRESS,
+                Telephony.Sms.BODY,
+                Telephony.Sms.DATE,
+                Telephony.Sms.READ,
+                Telephony.Sms.TYPE,
+            )
+            try {
+                resolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    projection,
+                    null,
+                    null,
+                    Telephony.Sms.DATE + " DESC",
+                )?.use { c ->
+                    var scanned = 0
+                    while (c.moveToNext() && scanned < 5000) {
+                        scanned++
+                        val threadId = c.getLong(1)
+                        if (threadId <= 0) continue
+                        val address = c.getString(2) ?: ""
+                        val body = c.getString(3) ?: ""
+                        val date = c.getLong(4)
+                        val read = c.getInt(5) == 1
+                        val acc = map[threadId]
+                        if (acc == null) {
+                            map[threadId] = Acc(
+                                threadId = threadId,
+                                address = address,
+                                snippet = body,
+                                date = date,
+                                unread = if (read) 0 else 1,
+                                count = 1,
+                            )
+                        } else {
+                            acc.count++
+                            if (!read) acc.unread++
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+
+            val flagMap = flags.associateBy { it.threadId }
+            val blockedSet = blocked.map { it.number }.toSet()
+
+            val result = map.values.map { acc ->
+                val canonical = PhoneNumbers.canonical(acc.address)
+                val flag = flagMap[acc.threadId]
+                Conversation(
+                    threadId = acc.threadId,
+                    address = acc.address,
+                    displayName = names[canonical] ?: names[acc.address],
+                    snippet = acc.snippet,
+                    date = acc.date,
+                    unreadCount = acc.unread,
+                    pinned = flag?.pinned ?: false,
+                    archived = flag?.archived ?: false,
+                    blocked = blockedSet.contains(canonical),
+                    messageCount = acc.count,
+                )
+            }.toMutableList()
+
+            // مکالماتی که فقط در صف ارسال هستند (هنوز در دفترچه گوشی ثبت نشده‌اند)
+            visible.forEach { msg ->
+                val canonical = PhoneNumbers.canonical(msg.recipients)
+                val existing = result.firstOrNull {
+                    PhoneNumbers.sameNumber(it.address, msg.recipients)
+                }
+                if (existing != null) {
+                    val idx = result.indexOf(existing)
+                    result[idx] = existing.copy(
+                        pendingCount = existing.pendingCount + 1,
+                        pendingBody = msg.body,
+                        date = maxOf(existing.date, msg.createdAt),
+                        snippet = msg.body,
+                    )
+                } else {
+                    result.add(
+                        Conversation(
+                            threadId = msg.threadId ?: 0L,
+                            address = msg.recipients,
+                            displayName = names[canonical],
+                            snippet = msg.body,
+                            date = msg.createdAt,
+                            unreadCount = 0,
+                            pinned = false,
+                            archived = false,
+                            blocked = blockedSet.contains(canonical),
+                            pendingCount = 1,
+                            pendingBody = msg.body,
+                            messageCount = 1,
+                        )
+                    )
+                }
+            }
+
+            result.sortWith(
+                compareByDescending<Conversation> { it.pinned }.thenByDescending { it.date }
+            )
+            result
+        }
+    }
+
+    fun messagesFlow(threadId: Long, address: String): Flow<List<Message>> = combine(
+        tick,
+        outboxDao.visibleFlow(),
+    ) { _, visible ->
+        withContext(io) {
+            buildMessages(threadId, address, visible.filter { msg ->
+                msg.threadId == threadId || PhoneNumbers.sameNumber(msg.recipients, address)
+            })
+        }
+    }
+
+    private suspend fun buildMessages(
+        threadId: Long,
+        address: String,
+        pending: List<OutboxMessage>,
+    ): List<Message> {
+        val list = ArrayList<Message>()
+        val outboxByProvider = try {
+            outboxDao.allWithProvider().associateBy { it.providerId }
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+        val projection = arrayOf(
+            Telephony.Sms._ID,
+            Telephony.Sms.THREAD_ID,
+            Telephony.Sms.ADDRESS,
+            Telephony.Sms.BODY,
+            Telephony.Sms.DATE,
+            Telephony.Sms.READ,
+            Telephony.Sms.TYPE,
+            Telephony.Sms.STATUS,
+            Telephony.Sms.SUBSCRIPTION_ID,
+        )
+        try {
+            resolver.query(
+                Telephony.Sms.CONTENT_URI,
+                projection,
+                Telephony.Sms.THREAD_ID + " = ?",
+                arrayOf(threadId.toString()),
+                Telephony.Sms.DATE + " ASC",
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val type = c.getInt(6)
+                    val status = c.getInt(7)
+                    val rowId = c.getLong(0)
+                    val outbox = outboxByProvider[rowId]
+                    val parts = outbox?.let { outboxDao.parts(it.id) } ?: emptyList()
+                    list.add(
+                        Message(
+                            id = rowId,
+                            threadId = c.getLong(1),
+                            address = c.getString(2) ?: address,
+                            body = c.getString(3) ?: "",
+                            date = c.getLong(4),
+                            isIncoming = type == Telephony.Sms.MESSAGE_TYPE_INBOX,
+                            read = c.getInt(5) == 1,
+                            failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED ||
+                                status == Telephony.Sms.STATUS_FAILED,
+                            outboxId = outbox?.id,
+                            outboxState = outbox?.state,
+                            subscriptionId = c.getInt(8),
+                            partsTotal = outbox?.partsTotal ?: 1,
+                            partsSent = parts.count { it.sent },
+                            partsDelivered = parts.count { it.delivered },
+                            errorText = outbox?.error,
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        }
+
+        pending.forEach { msg ->
+            val parts = outboxDao.parts(msg.id)
+            list.add(
+                Message(
+                    id = -msg.id,
+                    threadId = threadId,
+                    address = msg.recipients,
+                    body = msg.body,
+                    date = msg.createdAt,
+                    isIncoming = false,
+                    read = true,
+                    failed = msg.state == OutboxState.FAILED,
+                    outboxId = msg.id,
+                    outboxState = msg.state,
+                    subscriptionId = msg.subscriptionId,
+                    partsTotal = msg.partsTotal,
+                    partsSent = parts.count { it.sent },
+                    partsDelivered = parts.count { it.delivered },
+                    errorText = msg.error,
+                )
+            )
+        }
+
+        list.sortBy { it.date }
+        return list
+    }
+
+    suspend fun markThreadRead(threadId: Long) = withContext(io) {
+        try {
+            val values = ContentValues().apply {
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+            }
+            resolver.update(
+                Telephony.Sms.CONTENT_URI,
+                values,
+                Telephony.Sms.THREAD_ID + " = ? AND " + Telephony.Sms.READ + " = 0",
+                arrayOf(threadId.toString()),
+            )
+        } catch (_: Throwable) {
+        }
+        refresh()
+    }
+
+    suspend fun deleteMessage(id: Long) = withContext(io) {
+        try {
+            resolver.delete(Telephony.Sms.CONTENT_URI, Telephony.Sms._ID + " = ?", arrayOf(id.toString()))
+        } catch (_: Throwable) {
+        }
+        refresh()
+    }
+
+    suspend fun deleteThread(threadId: Long) = withContext(io) {
+        try {
+            resolver.delete(
+                Telephony.Sms.CONTENT_URI,
+                Telephony.Sms.THREAD_ID + " = ?",
+                arrayOf(threadId.toString()),
+            )
+        } catch (_: Throwable) {
+        }
+        refresh()
+    }
+
+    suspend fun insertOutgoing(
+        address: String,
+        body: String,
+        date: Long,
+        subscriptionId: Int,
+        status: Int = Telephony.Sms.STATUS_PENDING,
+    ): Long? = withContext(io) {
+        try {
+            val values = ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, address)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, date)
+                put(Telephony.Sms.DATE_SENT, date)
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+                put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+                put(Telephony.Sms.STATUS, status)
+                if (subscriptionId > 0) put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
+            }
+            resolver.insert(Telephony.Sms.CONTENT_URI, values)?.lastPathSegment?.toLongOrNull()
+        } catch (_: Throwable) {
+            null
+        } finally {
+            refresh()
+        }
+    }
+
+    suspend fun updateProviderStatus(providerId: Long, status: Int) = withContext(io) {
+        try {
+            val values = ContentValues().apply { put(Telephony.Sms.STATUS, status) }
+            resolver.update(
+                Telephony.Sms.CONTENT_URI,
+                values,
+                Telephony.Sms._ID + " = ?",
+                arrayOf(providerId.toString()),
+            )
+        } catch (_: Throwable) {
+        }
+        refresh()
+    }
+
+    suspend fun insertIncoming(
+        address: String,
+        body: String,
+        date: Long,
+        subscriptionId: Int,
+    ) = withContext(io) {
+        try {
+            val values = ContentValues().apply {
+                put(Telephony.Sms.ADDRESS, address)
+                put(Telephony.Sms.BODY, body)
+                put(Telephony.Sms.DATE, date)
+                put(Telephony.Sms.DATE_SENT, date)
+                put(Telephony.Sms.READ, 0)
+                put(Telephony.Sms.SEEN, 0)
+                put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX)
+                if (subscriptionId > 0) put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
+            }
+            resolver.insert(Telephony.Sms.CONTENT_URI, values)
+        } catch (_: Throwable) {
+        } finally {
+            refresh()
+        }
+    }
+
+    suspend fun isBlocked(address: String): Boolean {
+        val canonical = PhoneNumbers.canonical(address)
+        if (canonical.isEmpty()) return false
+        return blockedDao.allOnce().any { PhoneNumbers.sameNumber(it.number, canonical) }
+    }
+}

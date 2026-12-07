@@ -1,0 +1,437 @@
+package ir.imana.messenger.ui.screens
+
+import android.app.Application
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.imana.messenger.data.db.BlockedNumber
+import ir.imana.messenger.data.db.ThreadFlag
+import ir.imana.messenger.data.model.Conversation
+import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.util.PhoneNumbers
+import ir.imana.messenger.util.TimeFormat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val locator = ServiceLocator.get(app)
+    private val flagDao = locator.db.threadFlagDao()
+    private val blockedDao = locator.db.blockedDao()
+
+    val query = MutableStateFlow("")
+    val showArchived = MutableStateFlow(false)
+
+    val conversations: StateFlow<List<Conversation>> = combine(
+        locator.smsRepo.conversationsFlow(),
+        query,
+        showArchived,
+    ) { list, q, archived ->
+        val normalized = q.trim()
+        list.filter { it.archived == archived }
+            .filter { c ->
+                normalized.isEmpty() ||
+                    c.title.contains(normalized, ignoreCase = true) ||
+                    c.snippet.contains(normalized, ignoreCase = true) ||
+                    c.address.contains(normalized, ignoreCase = true)
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        viewModelScope.launch { locator.contacts.ensureCache(force = true) }
+    }
+
+    fun refresh() = locator.smsRepo.refresh()
+
+    fun togglePin(conversation: Conversation) {
+        viewModelScope.launch {
+            val current = flagDao.forThread(conversation.threadId)
+            flagDao.upsert(
+                ThreadFlag(
+                    threadId = conversation.threadId,
+                    pinned = !(current?.pinned ?: false),
+                    archived = current?.archived ?: false,
+                    muted = current?.muted ?: false,
+                )
+            )
+        }
+    }
+
+    fun toggleArchive(conversation: Conversation) {
+        viewModelScope.launch {
+            val current = flagDao.forThread(conversation.threadId)
+            flagDao.upsert(
+                ThreadFlag(
+                    threadId = conversation.threadId,
+                    pinned = current?.pinned ?: false,
+                    archived = !(current?.archived ?: false),
+                    muted = current?.muted ?: false,
+                )
+            )
+        }
+    }
+
+    fun block(conversation: Conversation) {
+        viewModelScope.launch {
+            blockedDao.insert(BlockedNumber(PhoneNumbers.canonical(conversation.address)))
+            locator.smsRepo.refresh()
+        }
+    }
+
+    fun delete(conversation: Conversation) {
+        viewModelScope.launch {
+            locator.smsRepo.deleteThread(conversation.threadId)
+            flagDao.delete(conversation.threadId)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun ConversationsScreen(
+    onOpenChat: (Long, String) -> Unit,
+    onNewMessage: () -> Unit,
+    onOpenSettings: () -> Unit,
+    vm: ConversationsViewModel = viewModel(),
+) {
+    val items by vm.conversations.collectAsState()
+    val query by vm.query.collectAsState()
+    val archived by vm.showArchived.collectAsState()
+    var searchOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Conversation?>(null) }
+
+    Scaffold(
+        topBar = {
+            if (searchOpen) {
+                TextField(
+                    value = query,
+                    onValueChange = { vm.query.value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("جستجو در گفتگوها و متن پیام‌ها") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            searchOpen = false
+                            vm.query.value = ""
+                        }) { Icon(Icons.Filled.Close, contentDescription = "بستن") }
+                    },
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+                    singleLine = true,
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(
+                            if (archived) "آرشیو" else "پیام‌رسان ایمانا",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(Icons.Filled.Search, contentDescription = "جستجو")
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "بیشتر")
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(if (archived) "بازگشت به گفتگوها" else "آرشیو") },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (archived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        vm.showArchived.value = !archived
+                                        menuOpen = false
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("تنظیمات") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onOpenSettings()
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onNewMessage,
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("پیام جدید") },
+            )
+        },
+    ) { padding ->
+        if (items.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (archived) "آرشیو خالی است" else "هنوز گفتگویی نیست",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        "برای شروع، «پیام جدید» را بزنید",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                items(items, key = { it.threadId }) { conversation ->
+                    ConversationRow(
+                        conversation = conversation,
+                        onClick = { onOpenChat(conversation.threadId, conversation.address) },
+                        onPin = { vm.togglePin(conversation) },
+                        onArchive = { vm.toggleArchive(conversation) },
+                        onBlock = { vm.block(conversation) },
+                        onDelete = { pendingDelete = conversation },
+                    )
+                }
+            }
+        }
+    }
+
+    pendingDelete?.let { conversation ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("حذف گفتگو") },
+            text = { Text("همه پیام‌های «${conversation.title}» حذف شود؟ این کار قابل بازگشت نیست.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.delete(conversation)
+                    pendingDelete = null
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("انصراف") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ConversationRow(
+    conversation: Conversation,
+    onClick: () -> Unit,
+    onPin: () -> Unit,
+    onArchive: () -> Unit,
+    onBlock: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(conversation.title, conversation.address)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (conversation.pinned) {
+                        Icon(
+                            Icons.Filled.PushPin,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        conversation.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        TimeFormat.conversationTime(conversation.date),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (conversation.unreadCount > 0) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.size(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        conversation.snippet.ifBlank { "—" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (conversation.pendingCount > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "در صف",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (conversation.unreadCount > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .padding(horizontal = 7.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                PhoneNumbers.toPersianDigits(conversation.unreadCount.toString()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(if (conversation.pinned) "برداشتن سنجاق" else "سنجاق کردن") },
+                leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onPin()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(if (conversation.archived) "خروج از آرشیو" else "آرشیو") },
+                leadingIcon = { Icon(Icons.Filled.Archive, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onArchive()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("مسدودسازی شماره") },
+                leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onBlock()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("حذف گفتگو") },
+                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onDelete()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun Avatar(title: String, address: String, size: Int = 48) {
+    val palette = listOf(
+        Color(0xFF0E7C66),
+        Color(0xFF1D4ED8),
+        Color(0xFF9D174D),
+        Color(0xFFB45309),
+        Color(0xFF6D28D9),
+        Color(0xFF0F766E),
+    )
+    val color = palette[Math.floorMod(address.hashCode(), palette.size)]
+    Surface(
+        modifier = Modifier.size(size.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = color.copy(alpha = 0.18f),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = title.take(1).ifBlank { "؟" },
+                style = MaterialTheme.typography.titleMedium,
+                color = color,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}

@@ -1,0 +1,398 @@
+package ir.imana.messenger.ui.screens
+
+import android.Manifest
+import android.app.Application
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.imana.messenger.data.SettingsRepository
+import ir.imana.messenger.data.db.BlockedNumber
+import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.util.PhoneNumbers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SettingsViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val locator = ServiceLocator.get(app)
+
+    val undoDelay: StateFlow<Int> = locator.settings.undoDelaySeconds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_UNDO)
+
+    val themeMode: StateFlow<String> = locator.settings.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "system")
+
+    val notifications: StateFlow<Boolean> = locator.settings.notificationsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val deliveryReports: StateFlow<Boolean> = locator.settings.deliveryReportsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setUndoDelay(seconds: Int) = viewModelScope.launch { locator.settings.setUndoDelay(seconds) }
+    fun setTheme(mode: String) = viewModelScope.launch { locator.settings.setTheme(mode) }
+    fun setNotifications(enabled: Boolean) = viewModelScope.launch { locator.settings.setNotifications(enabled) }
+    fun setDeliveryReports(enabled: Boolean) = viewModelScope.launch { locator.settings.setDeliveryReports(enabled) }
+
+    fun unblock(number: String) = viewModelScope.launch {
+        locator.db.blockedDao().delete(number)
+        locator.smsRepo.refresh()
+    }
+}
+
+private fun delayLabel(seconds: Int): String = when (seconds) {
+    0 -> "بدون تأخیر"
+    else -> PhoneNumbers.toPersianDigits(seconds.toString()) + " ثانیه"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
+    val context = LocalContext.current
+    val undoDelay by vm.undoDelay.collectAsState()
+    val themeMode by vm.themeMode.collectAsState()
+    val notifications by vm.notifications.collectAsState()
+    val deliveryReports by vm.deliveryReports.collectAsState()
+    val blocked by vm.blocked.collectAsState()
+
+    var permissionTick by remember { mutableIntStateOf(0) }
+    var showDelayDialog by remember { mutableStateOf(false) }
+    var customDelay by remember { mutableStateOf("") }
+    var showCustom by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissionTick++ }
+
+    val roleManager = remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(RoleManager::class.java)
+        } else {
+            null
+        }
+    }
+    var isDefaultSms by remember(permissionTick) {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                roleManager?.isRoleHeld(RoleManager.ROLE_SMS) == true
+            } else {
+                false
+            }
+        )
+    }
+    val roleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            isDefaultSms = roleManager?.isRoleHeld(RoleManager.ROLE_SMS) == true
+        }
+        permissionTick++
+    }
+
+    val requiredPermissions = remember {
+        mutableListOf(
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.RECEIVE_SMS,
+            Manifest.permission.READ_SMS,
+            Manifest.permission.READ_CONTACTS,
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+    val missingPermissions = remember(permissionTick) {
+        requiredPermissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("تنظیمات", fontWeight = FontWeight.Bold) }) },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+
+            SettingCard(title = "اپ پیامک پیش‌فرض") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (isDefaultSms) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        tint = if (isDefaultSms) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (isDefaultSms) "ایمانا اپ پیامک پیش‌فرض است"
+                        else "ایمانا اپ پیامک پیش‌فرض نیست",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "برای دریافت و ذخیره پیامک‌ها، برنامه باید اپ پیامک پیش‌فرض باشد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!isDefaultSms && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Spacer(Modifier.width(4.dp))
+                    Button(onClick = {
+                        val intent = roleManager?.createRequestRoleIntent(RoleManager.ROLE_SMS)
+                        if (intent != null) roleLauncher.launch(intent)
+                    }) { Text("درخواست اپ پیش‌فرض") }
+                }
+            }
+
+            SettingCard(title = "مجوزها") {
+                if (missingPermissions.isEmpty()) {
+                    Text(
+                        "همه مجوزهای لازم داده شده است",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Text(
+                        "بدون این مجوزها، ارسال و دریافت پیامک کار نمی‌کند",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Button(onClick = { permissionLauncher.launch(missingPermissions.toTypedArray()) }) {
+                        Text("دادن مجوزها")
+                    }
+                }
+            }
+
+            SettingCard(title = "زمان لغو ارسال") {
+                Text(
+                    "پیام بعد از زدن دکمه ارسال، این مدت در صف می‌ماند تا بتوانی لغو کنی. الان: ${delayLabel(undoDelay)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(4.dp))
+                Button(onClick = { showDelayDialog = true }) { Text("تغییر زمان") }
+            }
+
+            SettingCard(title = "گزارش تحویل") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "درخواست گزارش تحویل از شبکه (اگر اپراتور پشتیبانی کند، دو تیک نمایش داده می‌شود)",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = deliveryReports,
+                        onCheckedChange = { vm.setDeliveryReports(it) },
+                    )
+                }
+            }
+
+            SettingCard(title = "اعلان‌ها") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "نمایش اعلان برای پیام‌های دریافتی",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = notifications,
+                        onCheckedChange = { vm.setNotifications(it) },
+                    )
+                }
+            }
+
+            SettingCard(title = "ظاهر برنامه") {
+                listOf(
+                    "system" to "مطابق سیستم",
+                    "light" to "روشن",
+                    "dark" to "تاریک",
+                ).forEach { (mode, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = themeMode == mode,
+                            onClick = { vm.setTheme(mode) },
+                        )
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+
+            SettingCard(title = "شماره‌های مسدود") {
+                if (blocked.isEmpty()) {
+                    Text(
+                        "هیچ شماره‌ای مسدود نیست",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    blocked.forEach { item ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Block,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                PhoneNumbers.toPersianDigits(item.number),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { vm.unblock(item.number) }) { Text("رفع مسدودی") }
+                        }
+                    }
+                }
+            }
+
+            SettingCard(title = "درباره") {
+                Text(
+                    "پیام‌رسان ایمانا — نسخه ۱.۰.۰",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "پیام‌ها فقط روی همین گوشی ذخیره می‌شوند و هیچ داده‌ای به سرور بیرونی فرستاده نمی‌شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(Modifier.width(16.dp))
+        }
+    }
+
+    if (showDelayDialog) {
+        AlertDialog(
+            onDismissRequest = { showDelayDialog = false },
+            title = { Text("زمان لغو ارسال") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SettingsRepository.UNDO_OPTIONS.forEach { option ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = undoDelay == option,
+                                onClick = {
+                                    vm.setUndoDelay(option)
+                                    showDelayDialog = false
+                                },
+                            )
+                            Text(delayLabel(option), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Divider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = undoDelay !in SettingsRepository.UNDO_OPTIONS,
+                            onClick = { showCustom = true },
+                        )
+                        Text(
+                            "مقدار سفارشی" + if (undoDelay !in SettingsRepository.UNDO_OPTIONS)
+                                " (${delayLabel(undoDelay)})" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    if (showCustom) {
+                        OutlinedTextField(
+                            value = customDelay,
+                            onValueChange = { customDelay = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("ثانیه (۰ تا ۶۰۰)") },
+                            singleLine = true,
+                        )
+                        Button(onClick = {
+                            val value = customDelay.toIntOrNull() ?: 30
+                            vm.setUndoDelay(value)
+                            showCustom = false
+                            showDelayDialog = false
+                        }) { Text("ذخیره") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDelayDialog = false }) { Text("بستن") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingCard(title: String, content: @Composable () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(6.dp))
+            content()
+        }
+    }
+}
