@@ -121,6 +121,7 @@ ChatScreen: scrollToItem(index) + چشمک زرد سه‌باره
 | ۲→۳ | ستون `sentAt` و `deliveredAt` در outbox_part |
 | ۳→۴ | جدول `conversation_cache` برای نمایش فوری فهرست گفتگوها |
 | ۴→۵ | جدول‌های `contact_name` و `cached_message` برای کش نام مخاطب و پیام‌ها |
+| ۵→۶ | جدول `messages` (دفترچه داخلی) و حذف جدول‌های کش |
 
 ## پنجره پیام‌ها
 

@@ -147,15 +147,55 @@ interface BlockedDao {
 }
 
 @Dao
-interface ConversationCacheDao {
-    @Query("SELECT * FROM conversation_cache ORDER BY pinned DESC, date DESC")
-    suspend fun allOnce(): List<ConversationCacheEntity>
+interface MessageDao {
+
+    @Query("SELECT * FROM messages WHERE threadId = :threadId ORDER BY date ASC")
+    fun flowByThread(threadId: Long): Flow<List<StoredMessage>>
+
+    @Query("SELECT * FROM messages WHERE address = :address ORDER BY date ASC")
+    fun flowByAddress(address: String): Flow<List<StoredMessage>>
+
+    @Query("SELECT IFNULL(MAX(id), 0) FROM messages")
+    suspend fun maxId(): Long
+
+    @Query("SELECT COUNT(*) FROM messages")
+    suspend fun count(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(rows: List<ConversationCacheEntity>)
+    suspend fun insertAll(rows: List<StoredMessage>)
 
-    @Query("DELETE FROM conversation_cache")
-    suspend fun clear()
+    @Query("UPDATE messages SET read = 1 WHERE threadId = :threadId")
+    suspend fun markThreadRead(threadId: Long)
+
+    @Query("SELECT id FROM messages WHERE read = 0")
+    suspend fun unreadIds(): List<Long>
+
+    @Query("UPDATE messages SET read = 1 WHERE id IN (:ids)")
+    suspend fun markRead(ids: List<Long>)
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM messages WHERE threadId = :threadId")
+    suspend fun deleteThread(threadId: Long)
+
+    @Query(
+        """
+        SELECT m.threadId AS threadId, m.address AS address, m.body AS snippet, m.date AS date,
+               (SELECT COUNT(*) FROM messages x WHERE x.threadId = m.threadId) AS messageCount,
+               (SELECT COUNT(*) FROM messages x WHERE x.threadId = m.threadId
+                   AND x.read = 0 AND x.isIncoming = 1) AS unreadCount
+        FROM messages m
+        WHERE m.date = (SELECT MAX(y.date) FROM messages y WHERE y.threadId = m.threadId)
+        """
+    )
+    fun summariesFlow(): Flow<List<ThreadSummary>>
+
+    @Query(
+        "SELECT * FROM messages WHERE bodyNorm LIKE '%' || :q || '%' " +
+            "OR address LIKE '%' || :q || '%' ORDER BY date DESC LIMIT :limit"
+    )
+    suspend fun search(q: String, limit: Int): List<StoredMessage>
 }
 
 @Dao
@@ -168,19 +208,4 @@ interface ContactNameDao {
 
     @Query("DELETE FROM contact_name")
     suspend fun clear()
-}
-
-@Dao
-interface CachedMessageDao {
-    @Query("SELECT * FROM cached_message WHERE threadId = :threadId ORDER BY date DESC LIMIT :limit")
-    suspend fun byThread(threadId: Long, limit: Int): List<CachedMessageEntity>
-
-    @Query("SELECT * FROM cached_message WHERE address = :address ORDER BY date DESC LIMIT :limit")
-    suspend fun byAddress(address: String, limit: Int): List<CachedMessageEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(rows: List<CachedMessageEntity>)
-
-    @Query("DELETE FROM cached_message WHERE threadId = :threadId")
-    suspend fun clearThread(threadId: Long)
 }

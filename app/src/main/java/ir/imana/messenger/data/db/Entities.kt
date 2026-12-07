@@ -1,6 +1,7 @@
 package ir.imana.messenger.data.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 import ir.imana.messenger.data.model.OutboxState
@@ -60,20 +61,6 @@ data class BlockedNumber(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "conversation_cache")
-data class ConversationCacheEntity(
-    @PrimaryKey val threadId: Long,
-    val address: String,
-    val displayName: String?,
-    val snippet: String,
-    val date: Long,
-    val unreadCount: Int,
-    val pinned: Boolean,
-    val archived: Boolean,
-    val blocked: Boolean,
-    val messageCount: Int,
-)
-
 @Entity(tableName = "contact_name")
 data class ContactNameEntity(
     @PrimaryKey val key: String,
@@ -81,15 +68,28 @@ data class ContactNameEntity(
     val updatedAt: Long,
 )
 
-@Entity(tableName = "cached_message")
-data class CachedMessageEntity(
+@Entity(
+    tableName = "messages",
+    indices = [Index("threadId"), Index("date"), Index("address")],
+)
+data class StoredMessage(
     @PrimaryKey val id: Long,
     val threadId: Long,
     val address: String,
     val body: String,
+    val bodyNorm: String,
     val date: Long,
     val isIncoming: Boolean,
     val read: Boolean,
     val failed: Boolean,
     val subscriptionId: Int,
+)
+
+data class ThreadSummary(
+    val threadId: Long,
+    val address: String,
+    val snippet: String,
+    val date: Long,
+    val messageCount: Int,
+    val unreadCount: Int,
 )

@@ -13,20 +13,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OutboxPart::class,
         ThreadFlag::class,
         BlockedNumber::class,
-        ConversationCacheEntity::class,
         ContactNameEntity::class,
-        CachedMessageEntity::class,
+        StoredMessage::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class ImanaDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
     abstract fun threadFlagDao(): ThreadFlagDao
     abstract fun blockedDao(): BlockedDao
-    abstract fun conversationCacheDao(): ConversationCacheDao
     abstract fun contactNameDao(): ContactNameDao
-    abstract fun cachedMessageDao(): CachedMessageDao
+    abstract fun messageDao(): MessageDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -78,6 +76,24 @@ abstract class ImanaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `messages` (" +
+                        "`id` INTEGER NOT NULL, `threadId` INTEGER NOT NULL, `address` TEXT NOT NULL, " +
+                        "`body` TEXT NOT NULL, `bodyNorm` TEXT NOT NULL, `date` INTEGER NOT NULL, " +
+                        "`isIncoming` INTEGER NOT NULL, `read` INTEGER NOT NULL, " +
+                        "`failed` INTEGER NOT NULL, `subscriptionId` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_messages_threadId` ON `messages` (`threadId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_messages_date` ON `messages` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_messages_address` ON `messages` (`address`)")
+                db.execSQL("DROP TABLE IF EXISTS `conversation_cache`")
+                db.execSQL("DROP TABLE IF EXISTS `cached_message`")
+            }
+        }
+
         @Volatile
         private var instance: ImanaDatabase? = null
 
@@ -87,7 +103,7 @@ abstract class ImanaDatabase : RoomDatabase() {
                     context.applicationContext,
                     ImanaDatabase::class.java,
                     "imana.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
             }
     }
 }

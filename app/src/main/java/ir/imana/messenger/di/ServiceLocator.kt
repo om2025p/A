@@ -4,6 +4,7 @@ import android.content.Context
 import ir.imana.messenger.data.ContactsRepository
 import ir.imana.messenger.data.SettingsRepository
 import ir.imana.messenger.data.SmsRepository
+import ir.imana.messenger.data.SmsSync
 import ir.imana.messenger.data.db.ImanaDatabase
 import ir.imana.messenger.outbox.OutboxManager
 import ir.imana.messenger.sms.SmsSender
@@ -22,7 +23,7 @@ object ServiceLocator {
     val settings: SettingsRepository by lazy { SettingsRepository(appContext) }
     val contacts: ContactsRepository by lazy { ContactsRepository(appContext, db.contactNameDao()) }
     val smsRepo: SmsRepository by lazy {
-        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.conversationCacheDao(), db.cachedMessageDao())
+        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.messageDao(), SmsSync(appContext, db.messageDao()), appScope)
     }
     val sender: SmsSender by lazy { SmsSender(appContext) }
     val outbox: OutboxManager by lazy {
@@ -36,7 +37,7 @@ object ServiceLocator {
         if (!warmedUp) {
             warmedUp = true
             appScope.launch { contacts.ensureCache() }
-            appScope.launch { smsRepo.refresh() }
+            appScope.launch { smsRepo.runSync() }
         }
     }
 

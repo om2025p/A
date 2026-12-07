@@ -35,7 +35,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -123,6 +125,8 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     val groupingMode: StateFlow<String> = locator.settings.groupingMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "tree")
+
+    val syncing: StateFlow<Boolean> = locator.smsRepo.syncing
 
     val expandedNodes: StateFlow<Set<String>> = locator.settings.expandedNodes
         .map { parseNodes(it) }
@@ -232,6 +236,7 @@ fun ConversationsScreen(
     var menuOpen by remember { mutableStateOf(false) }
     val confirmTwice by vm.confirmTwice.collectAsState()
     val groupingMode by vm.groupingMode.collectAsState()
+    val syncing by vm.syncing.collectAsState()
     val expandedNodes by vm.expandedNodes.collectAsState()
     var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
 
@@ -409,6 +414,28 @@ fun ConversationsScreen(
                         )
                     }
                 }
+                if (syncing && items.isEmpty()) {
+                    item(key = "sync-banner") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "در حال ساخت دفترچه پیام‌ها…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 grouped.forEach { item ->
                     when (item) {
                         is ConversationItem.Header -> {
