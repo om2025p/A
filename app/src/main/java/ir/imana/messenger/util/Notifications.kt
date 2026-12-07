@@ -17,6 +17,9 @@ import ir.imana.messenger.sms.ReplyReceiver
 object Notifications {
 
     const val CHANNEL_MESSAGES = "messages"
+
+    /** نسخهٔ بی‌صدا برای وقتی پاپ‌آپ تمام‌صفحه خودش هشدار داده است. */
+    const val CHANNEL_MESSAGES_QUIET = "messages_quiet"
     const val CHANNEL_UNDO = "undo"
     const val CHANNEL_ALERTS = "alerts"
 
@@ -28,6 +31,17 @@ object Notifications {
                 "پیام‌های دریافتی",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply { description = "اعلان پیامک‌های تازه" }
+
+            val quiet = NotificationChannel(
+                CHANNEL_MESSAGES_QUIET,
+                "پیام‌های دریافتی (بی‌صدا)",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "پیام‌هایی که پاپ‌آپ تمام‌صفحه نمایش داده است"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(true)
+            }
 
             val undo = NotificationChannel(
                 CHANNEL_UNDO,
@@ -44,7 +58,7 @@ object Notifications {
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply { description = "پیام‌های ناموفق و خطاها" }
 
-            manager.createNotificationChannels(listOf(messages, undo, alerts))
+            manager.createNotificationChannels(listOf(messages, quiet, undo, alerts))
         }
     }
 
@@ -110,15 +124,17 @@ object Notifications {
         body: String,
         threadId: Long,
         notificationId: Int = notificationIdFor(threadId, address),
+        quiet: Boolean = false,
     ): Notification {
-        val builder = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+        val channel = if (quiet) CHANNEL_MESSAGES_QUIET else CHANNEL_MESSAGES
+        val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_sms)
             .setContentTitle(name ?: PhoneNumbers.toEnglishDigits(address))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(contentIntent(context, address, threadId, notificationId))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .addAction(replyAction(context, address, threadId, notificationId))
 
@@ -128,10 +144,18 @@ object Notifications {
         return builder.build()
     }
 
-    fun showIncoming(context: Context, address: String, name: String?, body: String, threadId: Long) {
+    fun showIncoming(
+        context: Context,
+        address: String,
+        name: String?,
+        body: String,
+        threadId: Long,
+        quiet: Boolean = false,
+    ) {
         val id = notificationIdFor(threadId, address)
         try {
-            NotificationManagerCompat.from(context).notify(id, incoming(context, address, name, body, threadId, id))
+            NotificationManagerCompat.from(context)
+                .notify(id, incoming(context, address, name, body, threadId, id, quiet))
         } catch (_: SecurityException) {
         }
     }

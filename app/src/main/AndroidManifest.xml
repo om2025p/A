@@ -19,7 +19,6 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".ImanaApplication"
@@ -105,14 +104,14 @@
 
         <receiver android:name=".sms.ReplyReceiver" android:exported="false" />
 
-        <service
-            android:name=".popup.PopupService"
+        <activity
+            android:name=".popup.PopupActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Show an incoming SMS popup over other apps" />
-        </service>
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Imana.Popup"
+            android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".outbox.SendAlarmReceiver" android:exported="false" />
 

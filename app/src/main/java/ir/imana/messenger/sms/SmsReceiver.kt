@@ -60,8 +60,16 @@ class SmsReceiver : BroadcastReceiver() {
                         threadId = threadId,
                         subscriptionId = subscriptionId,
                     )
-                    if (notificationsEnabled && !popupShown) {
-                        Notifications.showIncoming(context, address, name, body, threadId)
+                    if (notificationsEnabled) {
+                        // پاپ‌آپ ممکن است توسط رام بی‌صدا رد شود؛ اعلان بی‌صدا در سایه می‌ماند.
+                        Notifications.showIncoming(
+                            context = context,
+                            address = address,
+                            name = name,
+                            body = body,
+                            threadId = threadId,
+                            quiet = popupShown,
+                        )
                     }
                 }
                 locator.smsRepo.refresh()

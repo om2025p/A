@@ -2,6 +2,7 @@ package ir.imana.messenger.popup
 
 import android.content.Context
 import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.util.CrashLog
 
 /** پل بین دریافت پیام و نمایش پاپ‌آپ. */
 object PopupRouter {
@@ -10,6 +11,8 @@ object PopupRouter {
      * اگر پاپ‌آپ واقعاً نمایش داده شد true برمی‌گرداند تا اعلان تکراری ساخته نشود.
      * نبود مجوز = false، یعنی مسیر اعلان پاسخ‌دار ادامه پیدا کند.
      */
+    fun canShow(context: Context): Boolean = PopupActivity.canShow(context)
+
     suspend fun handleIncoming(
         context: Context,
         address: String,
@@ -24,11 +27,18 @@ object PopupRouter {
             if (!global) return false
             val contactOn = locator.db.threadFlagDao().forThread(threadId)?.popup == true
             if (!PopupPolicy.isWanted(global, contactOn)) return false
-            if (!PopupService.canOverlay(context)) return false
             val closeSeconds = locator.settings.popupCloseSecondsOnce()
-            PopupService.show(context, address, name, body, threadId, subscriptionId, closeSeconds)
-            true
-        } catch (_: Throwable) {
+            PopupActivity.show(
+                context = context,
+                address = address,
+                name = name,
+                body = body,
+                threadId = threadId,
+                subscriptionId = subscriptionId,
+                closeSeconds = closeSeconds,
+            )
+        } catch (error: Throwable) {
+            CrashLog.record(context, error, "popup-router")
             false
         }
     }

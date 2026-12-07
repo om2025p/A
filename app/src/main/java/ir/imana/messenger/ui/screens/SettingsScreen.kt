@@ -181,7 +181,25 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val popupClose: StateFlow<Int> = locator.settings.popupCloseSeconds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_POPUP_CLOSE)
 
-    fun canDrawOverlays(): Boolean = ir.imana.messenger.popup.PopupService.canOverlay(getApplication())
+    fun canDrawOverlays(): Boolean = ir.imana.messenger.popup.PopupRouter.canShow(getApplication())
+
+    suspend fun lastCrash(): String? = withContext(Dispatchers.IO) {
+        ir.imana.messenger.util.CrashLog.last(getApplication())
+    }
+
+    fun clearCrash() = viewModelScope.launch {
+        withContext(Dispatchers.IO) { ir.imana.messenger.util.CrashLog.clear(getApplication()) }
+        _lastCrash.value = null
+    }
+
+    private val _lastCrash = MutableStateFlow<String?>(null)
+    val lastCrashFlow: StateFlow<String?> = _lastCrash
+
+    fun loadCrash() = viewModelScope.launch {
+        _lastCrash.value = withContext(Dispatchers.IO) {
+            ir.imana.messenger.util.CrashLog.last(getApplication())
+        }
+    }
 
     fun setPopupEnabled(enabled: Boolean) = viewModelScope.launch { locator.settings.setPopupEnabled(enabled) }
     fun setPopupClose(seconds: Int) = viewModelScope.launch { locator.settings.setPopupCloseSeconds(seconds) }
@@ -231,6 +249,8 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val lastSyncMillis by vm.lastSyncFlow.collectAsState()
     val providerTotal by vm.providerTotalFlow.collectAsState()
     val diagnostics by vm.diagnostics.collectAsState()
+    val lastCrash by vm.lastCrashFlow.collectAsState()
+    LaunchedEffect(Unit) { vm.loadCrash() }
     val popupEnabled by vm.popupEnabled.collectAsState()
     val popupClose by vm.popupClose.collectAsState()
     var overlayOk by remember { mutableStateOf(vm.canDrawOverlays()) }
@@ -502,6 +522,37 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         }
                     }
                 }
+            }
+
+            SettingCard(title = "آخرین خطا") {
+                val crashText = lastCrash
+                if (crashText.isNullOrBlank()) {
+                    Text(
+                        "خطای ثبت‌شده‌ای نیست",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        crashText.takeLast(1_500),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row {
+                        TextButton(onClick = {
+                            runCatching {
+                                val clipboard = context.getSystemService(
+                                    android.content.ClipboardManager::class.java,
+                                )
+                                clipboard?.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("crash", crashText),
+                                )
+                            }
+                        }) { Text("کپی متن") }
+                        TextButton(onClick = { vm.clearCrash() }) { Text("پاک کردن") }
+                    }
+                }
+                TextButton(onClick = { vm.loadCrash() }) { Text("تازه‌سازی") }
             }
 
             SettingCard(title = "آمار پیام‌ها") {
