@@ -414,7 +414,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                             "پیام‌های ذخیره‌شده" to d.dbCount,
                             "گفتگوها در دفترچه" to d.threadCount,
                             "گفتگوهای ساخته‌شده" to d.summaryCount,
-                            "پیام با تاریخ نامعتبر" to d.bogusDateCount,
+                            "پیام با تاریخ نامعتبر (قبل ۲۰۰۰)" to d.bogusDateCount,
                             "ردیف‌های رد‌شده در آخرین همگام‌سازی" to d.skippedRows,
                         )
                         rows.forEach { (label, value) ->

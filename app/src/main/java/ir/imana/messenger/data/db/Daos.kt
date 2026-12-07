@@ -184,7 +184,7 @@ interface MessageDao {
     @Query("SELECT COUNT(DISTINCT threadId) FROM messages")
     suspend fun threadCount(): Int
 
-    @Query("SELECT COUNT(*) FROM messages WHERE date < 1262304000000")
+    @Query("SELECT COUNT(*) FROM messages WHERE date < 946684800000")
     suspend fun bogusDateCount(): Int
 
     @Query("SELECT MIN(date) FROM messages")

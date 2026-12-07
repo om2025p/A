@@ -168,13 +168,13 @@ class SmsSync(
         -1
     }
 
-    private class FlushResult(val inserted: Int, val skipped: Int = 0, val error: String? = null)
+    internal class FlushResult(val inserted: Int, val skipped: Int = 0, val error: String? = null)
 
     /**
      * یک ردیف خراب نباید بقیه صفحه را از بین ببرد: اگر درج گروهی شکست،
      * تک‌تک درج می‌شویم و ردیف‌های معیوب شمرده و گزارش می‌شوند.
      */
-    private suspend fun flush(buffer: ArrayList<StoredMessage>): FlushResult {
+    internal suspend fun flush(buffer: ArrayList<StoredMessage>): FlushResult {
         if (buffer.isEmpty()) return FlushResult(0)
         val batch = buffer.toList()
         buffer.clear()
