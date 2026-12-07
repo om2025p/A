@@ -42,6 +42,12 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE providerId IS NOT NULL")
     suspend fun allWithProvider(): List<OutboxMessage>
 
+    @Query(
+        "SELECT * FROM outbox WHERE insertedIntoProvider = 0 AND state != 'CANCELLED' " +
+            "ORDER BY createdAt ASC"
+    )
+    suspend fun visibleOnce(): List<OutboxMessage>
+
     @Query("SELECT * FROM outbox WHERE providerId = :providerId LIMIT 1")
     suspend fun byProviderId(providerId: Long): OutboxMessage?
 
@@ -155,6 +161,12 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE address = :address ORDER BY date ASC")
     fun flowByAddress(address: String): Flow<List<StoredMessage>>
 
+    @Query("SELECT * FROM messages WHERE threadId = :threadId ORDER BY date ASC")
+    suspend fun byThreadOnce(threadId: Long): List<StoredMessage>
+
+    @Query("SELECT * FROM messages WHERE address = :address ORDER BY date ASC")
+    suspend fun byAddressOnce(address: String): List<StoredMessage>
+
     @Query("SELECT IFNULL(MAX(id), 0) FROM messages")
     suspend fun maxId(): Long
 
@@ -205,6 +217,18 @@ interface MessageDao {
         """
     )
     fun summariesFlow(): Flow<List<ThreadSummary>>
+
+    @Query(
+        """
+        SELECT m.threadId AS threadId, m.address AS address, m.body AS snippet, m.date AS date,
+               (SELECT COUNT(*) FROM messages x WHERE x.threadId = m.threadId) AS messageCount,
+               (SELECT COUNT(*) FROM messages x WHERE x.threadId = m.threadId
+                   AND x.read = 0 AND x.isIncoming = 1) AS unreadCount
+        FROM messages m
+        WHERE m.date = (SELECT MAX(y.date) FROM messages y WHERE y.threadId = m.threadId)
+        """
+    )
+    suspend fun summariesOnce(): List<ThreadSummary>
 
     @Query(
         "SELECT * FROM messages WHERE bodyNorm LIKE '%' || :q || '%' " +

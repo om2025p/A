@@ -56,6 +56,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.imana.messenger.data.db.BlockedNumber
+import ir.imana.messenger.data.SmsRepository
 import ir.imana.messenger.data.db.ThreadFlag
 import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.data.model.MessageHit
@@ -129,6 +131,20 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "tree")
 
     val syncing: StateFlow<Boolean> = locator.smsRepo.syncing
+
+    private val _diagnostics = MutableStateFlow<SmsRepository.Diagnostics?>(null)
+    val diagnostics: StateFlow<SmsRepository.Diagnostics?> = _diagnostics
+
+    fun loadDiagnostics(listedCount: Int) {
+        viewModelScope.launch { _diagnostics.value = locator.smsRepo.diagnostics(listedCount) }
+    }
+
+    fun expandAll(conversations: List<Conversation>) {
+        val keys = conversations.map { PersianDate.parts(it.date) }
+            .flatMap { setOf("y" + it.year, "m" + it.year + "-" + it.month) }
+            .toSet()
+        viewModelScope.launch { locator.settings.setExpandedNodes(keys) }
+    }
 
     val expandedNodes: StateFlow<Set<String>> = locator.settings.expandedNodes
         .map { parseNodes(it) }
@@ -243,19 +259,33 @@ fun ConversationsScreen(
     val confirmTwice by vm.confirmTwice.collectAsState()
     val groupingMode by vm.groupingMode.collectAsState()
     val syncing by vm.syncing.collectAsState()
+    val diagnostics by vm.diagnostics.collectAsState()
+    LaunchedEffect(items.isEmpty()) {
+        if (items.isEmpty()) vm.loadDiagnostics(0)
+    }
     val expandedNodes by vm.expandedNodes.collectAsState()
     var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
 
     val today = remember { PersianDate.today() }
     val yesterday = remember { PersianDate.yesterday() }
-    val grouped = remember(items, groupingMode, expandedNodes, query, today, yesterday) {
+    val effectiveExpanded = remember(expandedNodes, items) {
+        if (expandedNodes.isEmpty() && items.isNotEmpty()) {
+            val newest = items.maxByOrNull { it.date }?.let { PersianDate.parts(it.date) }
+            if (newest != null) setOf("y" + newest.year, "m" + newest.year + "-" + newest.month)
+            else expandedNodes
+        } else {
+            expandedNodes
+        }
+    }
+    val grouped = remember(items, groupingMode, effectiveExpanded, query, today, yesterday) {
         val useTree = groupingMode == "tree" && query.isBlank()
         if (useTree) {
-            treeItems(items, { PersianDate.parts(it) }, today, yesterday, expandedNodes)
+            treeItems(items, { PersianDate.parts(it) }, today, yesterday, effectiveExpanded)
         } else {
             flatItems(items, { PersianDate.parts(it) }, today, yesterday)
         }
     }
+    val visibleRows = grouped.count { it is ConversationItem.Row }
 
     val context = LocalContext.current
     var askDefault by remember { mutableStateOf(!SimUtils.isDefaultSmsApp(context)) }
@@ -442,6 +472,27 @@ fun ConversationsScreen(
                     }
                 }
 
+                if (items.isNotEmpty() && visibleRows == 0 && query.isBlank()) {
+                    item(key = "collapsed-notice") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                "همه سال‌ها جمع شده‌اند. برای دیدن گفتگوها بازشان کن.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = { vm.expandAll(items) }) {
+                                Text("باز کردن همه")
+                            }
+                        }
+                    }
+                }
+
                 if (!syncing && items.isEmpty() && query.isBlank()) {
                     item(key = "empty-state") {
                         Column(
@@ -455,6 +506,24 @@ fun ConversationsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val d = diagnostics
+                            if (d != null) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "گوشی: " + countText(d.providerCount) +
+                                        "  ·  دفترچه: " + countText(d.dbCount) +
+                                        "  ·  خلاصه‌ها: " + countText(d.summaryCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (d.error != null) {
+                                    Text(
+                                        d.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
                             if (!archived) {
                                 Spacer(Modifier.width(10.dp))
                                 Button(onClick = { vm.syncNow(false) }) {
@@ -784,3 +853,6 @@ private fun DayHeader(label: String) {
             .padding(horizontal = 16.dp, vertical = 6.dp),
     )
 }
+
+private fun countText(value: Int): String =
+    if (value < 0) "خطا" else PhoneNumbers.toPersianDigits(value.toString())

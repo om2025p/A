@@ -22,7 +22,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,6 +77,34 @@ class SmsRepository(
         scope.launch { runSync() }
     }
 
+    data class Diagnostics(
+        val providerCount: Int,
+        val dbCount: Int,
+        val summaryCount: Int,
+        val listedCount: Int,
+        val error: String?,
+    )
+
+    suspend fun diagnostics(listedCount: Int): Diagnostics = withContext(io) {
+        val provider = try {
+            resolver.query(Telephony.Sms.CONTENT_URI, arrayOf(Telephony.Sms._ID), null, null, null)
+                ?.use { it.count } ?: -1
+        } catch (e: Throwable) {
+            -1
+        }
+        val dbCount = try {
+            messageDao.count()
+        } catch (e: Throwable) {
+            -1
+        }
+        val summaries = try {
+            messageDao.summariesOnce().size
+        } catch (e: Throwable) {
+            -1
+        }
+        Diagnostics(provider, dbCount, summaries, listedCount, lastError.value)
+    }
+
     suspend fun refreshCounters() {
         storedCount.value = try {
             messageDao.count()
@@ -101,77 +134,106 @@ class SmsRepository(
         }
     }
 
-    fun conversationsFlow(): Flow<List<Conversation>> = combine(
-        messageDao.summariesFlow(),
-        threadFlagDao.all(),
-        blockedDao.all(),
-        outboxDao.visibleFlow(),
-    ) { summaries, flags, blocked, visible ->
-        withContext(io) {
-            // اگر دفترچه محلی هنوز خالی است، مستقیم از دفترچه گوشی نمایش می‌دهیم تا کاربر چیزی از دست ندهد.
-            val rows = if (summaries.isEmpty()) providerSummaries() else summaries
-            val names = contacts.snapshot()
-            val flagMap = flags.associateBy { it.threadId }
-            val blockedSet = blocked.map { it.number }.toSet()
+    private fun triggers(initialDelayMs: Long): Flow<Unit> = merge(
+        flow { emit(Unit) },
+        flow {
+            delay(initialDelayMs)
+            emit(Unit)
+        },
+        tick.map { },
+    )
 
-            val result = rows.map { row ->
-                val canonical = PhoneNumbers.canonical(row.address)
-                val flag = flagMap[row.threadId]
-                Conversation(
-                    threadId = row.threadId,
-                    address = row.address,
-                    displayName = names[canonical] ?: names[row.address],
-                    snippet = row.snippet,
-                    date = row.date,
-                    unreadCount = row.unreadCount,
-                    pinned = flag?.pinned ?: false,
-                    archived = flag?.archived ?: false,
-                    blocked = blockedSet.contains(canonical),
-                    messageCount = row.messageCount,
-                )
-            }.distinctBy { it.threadId }.toMutableList()
+    fun conversationsFlow(): Flow<List<Conversation>> = merge(
+        triggers(1_200L),
+        messageDao.summariesFlow().map { }.catch { },
+    )
+        .map { buildConversations() }
+        .distinctUntilChanged()
+        .catch { emit(emptyList()) }
 
-            val activeStates = setOf(OutboxState.QUEUED, OutboxState.SENDING)
-            visible.forEach { msg ->
-                val active = msg.state in activeStates
-                val canonical = PhoneNumbers.canonical(msg.recipients)
-                val index = result.indexOfFirst {
-                    PhoneNumbers.sameNumber(it.address, msg.recipients)
-                }
-                if (index >= 0) {
-                    val existing = result[index]
-                    result[index] = existing.copy(
-                        pendingCount = existing.pendingCount + if (active) 1 else 0,
-                        pendingBody = msg.body,
-                        date = maxOf(existing.date, msg.createdAt),
-                        snippet = msg.body,
-                    )
-                } else {
-                    result.add(
-                        Conversation(
-                            threadId = msg.threadId ?: 0L,
-                            address = msg.recipients,
-                            displayName = names[canonical],
-                            snippet = msg.body,
-                            date = msg.createdAt,
-                            unreadCount = 0,
-                            pinned = false,
-                            archived = false,
-                            blocked = blockedSet.contains(canonical),
-                            pendingCount = if (active) 1 else 0,
-                            pendingBody = msg.body,
-                            messageCount = 1,
-                        )
-                    )
-                }
-            }
-
-            result.sortWith(
-                compareByDescending<Conversation> { it.pinned }.thenByDescending { it.date }
-            )
-            result.toList()
+    private suspend fun buildConversations(): List<Conversation> = withContext(io) {
+        val flags = try {
+            threadFlagDao.allOnce()
+        } catch (_: Throwable) {
+            emptyList()
         }
-    }.catch { emit(emptyList<Conversation>()) }
+        val blocked = try {
+            blockedDao.allOnce()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val visible = try {
+            outboxDao.visibleOnce()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val summaries = try {
+            messageDao.summariesOnce()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val rows = if (summaries.isEmpty()) providerSummaries() else summaries
+        val names = contacts.snapshot()
+        val flagMap = flags.associateBy { it.threadId }
+        val blockedSet = blocked.map { it.number }.toSet()
+
+        val result = rows.map { row ->
+            val canonical = PhoneNumbers.canonical(row.address)
+            val flag = flagMap[row.threadId]
+            Conversation(
+                threadId = row.threadId,
+                address = row.address,
+                displayName = names[canonical] ?: names[row.address],
+                snippet = row.snippet,
+                date = row.date,
+                unreadCount = row.unreadCount,
+                pinned = flag?.pinned ?: false,
+                archived = flag?.archived ?: false,
+                blocked = blockedSet.contains(canonical),
+                messageCount = row.messageCount,
+            )
+        }.distinctBy { it.threadId }.toMutableList()
+
+        val activeStates = setOf(OutboxState.QUEUED, OutboxState.SENDING)
+        visible.forEach { msg ->
+            val active = msg.state in activeStates
+            val canonical = PhoneNumbers.canonical(msg.recipients)
+            val index = result.indexOfFirst {
+                PhoneNumbers.sameNumber(it.address, msg.recipients)
+            }
+            if (index >= 0) {
+                val existing = result[index]
+                result[index] = existing.copy(
+                    pendingCount = existing.pendingCount + if (active) 1 else 0,
+                    pendingBody = msg.body,
+                    date = maxOf(existing.date, msg.createdAt),
+                    snippet = msg.body,
+                )
+            } else {
+                result.add(
+                    Conversation(
+                        threadId = msg.threadId ?: 0L,
+                        address = msg.recipients,
+                        displayName = names[canonical],
+                        snippet = msg.body,
+                        date = msg.createdAt,
+                        unreadCount = 0,
+                        pinned = false,
+                        archived = false,
+                        blocked = blockedSet.contains(canonical),
+                        pendingCount = if (active) 1 else 0,
+                        pendingBody = msg.body,
+                        messageCount = 1,
+                    )
+                )
+            }
+        }
+
+        result.sortWith(
+            compareByDescending<Conversation> { it.pinned }.thenByDescending { it.date }
+        )
+        result.toList()
+    }
 
     /** خواندن فهرست گفتگوها از دفترچه گوشی، فقط برای زمانی که دفترچه محلی خالی است. */
     private fun providerSummaries(): List<ThreadSummary> {
@@ -234,19 +296,37 @@ class SmsRepository(
         return map.values.sortedByDescending { it.date }
     }
 
-    fun messagesFlow(threadId: Long, address: String): Flow<List<Message>> {
-        val rows = if (threadId > 0L) {
-            messageDao.flowByThread(threadId)
-        } else {
-            messageDao.flowByAddress(PhoneNumbers.canonical(address))
-        }
-        return combine(rows, outboxDao.visibleFlow()) { stored, visible ->
-            withContext(io) {
-                val base = if (stored.isEmpty()) providerMessages(threadId, address) else stored.map { it.toMessage() }
-                mergeMessages(threadId, address, base, visible)
+    fun messagesFlow(threadId: Long, address: String): Flow<List<Message>> = merge(
+        triggers(400L),
+        messageDao.summariesFlow().map { }.catch { },
+    )
+        .map { buildMessages(threadId, address) }
+        .distinctUntilChanged()
+        .catch { emit(emptyList<Message>()) }
+
+    private suspend fun buildMessages(threadId: Long, address: String): List<Message> =
+        withContext(io) {
+            val stored = try {
+                if (threadId > 0L) {
+                    messageDao.byThreadOnce(threadId)
+                } else {
+                    messageDao.byAddressOnce(PhoneNumbers.canonical(address))
+                }
+            } catch (_: Throwable) {
+                emptyList()
             }
-        }.catch { emit(emptyList<Message>()) }
-    }
+            val visible = try {
+                outboxDao.visibleOnce()
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            val base = if (stored.isEmpty()) {
+                providerMessages(threadId, address)
+            } else {
+                stored.map { it.toMessage() }
+            }
+            mergeMessages(threadId, address, base, visible)
+        }
 
     private fun providerMessages(threadId: Long, address: String): List<Message> {
         val list = ArrayList<Message>()
