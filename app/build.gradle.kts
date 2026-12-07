@@ -13,8 +13,8 @@ android {
         applicationId = "ir.imana.messenger"
         minSdk = 29
         targetSdk = 35
-        versionCode = 19
-        versionName = "2.1.3"
+        versionCode = 20
+        versionName = "2.1.4"
         vectorDrawables { useSupportLibrary = true }
         resourceConfigurations += listOf("fa")
     }

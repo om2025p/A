@@ -70,6 +70,7 @@ class SmsRepository(
     val lastSyncAt = MutableStateFlow(0L)
     val lastError = MutableStateFlow<String?>(null)
     val storedCount = MutableStateFlow(0)
+    val providerTotal = MutableStateFlow(-1)
     private var syncRunning = false
 
     fun refresh() {
@@ -118,12 +119,17 @@ class SmsRepository(
         syncRunning = true
         syncing.value = true
         try {
-            val result = sync.sync(forceFull)
-            lastError.value = result.error
-            storedCount.value = try {
-                messageDao.count()
-            } catch (_: Throwable) {
-                0
+            var pass = 0
+            while (pass < 8) {
+                val result = sync.sync(forceFull && pass == 0)
+                pass++
+                lastError.value = result.error
+                if (result.providerTotal >= 0) providerTotal.value = result.providerTotal
+                refreshCounters()
+                val stored = storedCount.value
+                if (result.imported == 0) break
+                // اگر هنوز چیزی از دفترچه گوشی نرسیده، دوباره ادامه می‌دهیم
+                if (providerTotal.value in 0..stored) break
             }
         } catch (e: Throwable) {
             lastError.value = e.message

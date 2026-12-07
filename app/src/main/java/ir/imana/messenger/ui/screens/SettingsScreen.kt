@@ -96,6 +96,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val storedCountFlow: StateFlow<Int> = locator.smsRepo.storedCount
     val lastErrorFlow: StateFlow<String?> = locator.smsRepo.lastError
     val lastSyncFlow: StateFlow<Long> = locator.smsRepo.lastSyncAt
+    val providerTotalFlow: StateFlow<Int> = locator.smsRepo.providerTotal
 
     fun syncNow(forceFull: Boolean) {
         viewModelScope.launch { locator.smsRepo.runSync(forceFull) }
@@ -191,6 +192,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val storedCount by vm.storedCountFlow.collectAsState()
     val lastError by vm.lastErrorFlow.collectAsState()
     val lastSyncMillis by vm.lastSyncFlow.collectAsState()
+    val providerTotal by vm.providerTotalFlow.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
     var showRebuild by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.refreshCounters() }
@@ -339,11 +341,20 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 )
                 Spacer(Modifier.size(6.dp))
                 Text(
-                    "پیام‌های ذخیره‌شده: " + PhoneNumbers.toPersianDigits(storedCount.toString()) +
-                        if (lastSyncMillis > 0) "  ·  آخرین همگام‌سازی: " + timeText(lastSyncMillis) else "",
+                    "گوشی: " + PhoneNumbers.toPersianDigits(providerTotal.toString()) +
+                        "  ·  ذخیره‌شده: " + PhoneNumbers.toPersianDigits(storedCount.toString()) +
+                        if (lastSyncMillis > 0) "  ·  آخرین: " + timeText(lastSyncMillis) else "",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (providerTotal in 0 until storedCount) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (providerTotal > storedCount && storedCount >= 0) {
+                    Text(
+                        "همگام‌سازی کامل نشده؛ دکمه «همگام‌سازی الان» را دوباره بزن.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Spacer(Modifier.size(8.dp))
                 Row {
                     Button(onClick = { vm.syncNow(false) }, enabled = !syncing) {
