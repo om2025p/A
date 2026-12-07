@@ -86,6 +86,7 @@ import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.data.model.MessageHit
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.util.PhoneNumbers
+import ir.imana.messenger.util.SearchWords
 import ir.imana.messenger.util.SimUtils
 import ir.imana.messenger.util.TimeFormat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,7 +126,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
             .filter { c ->
                 normalized.isEmpty() ||
                     c.title.contains(normalized, ignoreCase = true) ||
-                    c.snippet.contains(normalized, ignoreCase = true) ||
+                    SearchWords.containsWord(c.snippet, normalized) ||
                     c.address.contains(normalized, ignoreCase = true)
             }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

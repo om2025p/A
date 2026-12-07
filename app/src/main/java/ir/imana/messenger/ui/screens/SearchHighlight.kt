@@ -5,19 +5,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import ir.imana.messenger.util.SearchWords
 
-/** بازه‌های مطابقت با عبارت جستجو (بدون حساسیت به بزرگی/کوچکی). */
-fun matchRanges(text: String, query: String): List<IntRange> {
-    val q = query.trim()
-    if (q.isEmpty() || text.isEmpty()) return emptyList()
-    val out = ArrayList<IntRange>()
-    var index = text.indexOf(q, ignoreCase = true)
-    while (index >= 0) {
-        out.add(index until index + q.length)
-        index = text.indexOf(q, index + q.length.coerceAtLeast(1), ignoreCase = true)
-    }
-    return out
-}
+/**
+ * بازه‌های مطابقت با عبارت جستجو؛ فقط «کلمهٔ کامل» تا هایلایت با نتیجه فهرست یکی باشد.
+ */
+fun matchRanges(text: String, query: String): List<IntRange> =
+    SearchWords.wordRanges(text, query)
 
 /** برش کوتاهی از متن اطراف اولین مطابقت. */
 fun snippetAround(text: String, query: String, radius: Int = 45): String {

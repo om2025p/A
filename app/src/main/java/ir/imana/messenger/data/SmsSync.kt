@@ -12,21 +12,24 @@ import kotlinx.coroutines.withContext
 
 object TextNormalizer {
 
+    /** نگاشت یک کاراکتر؛ null یعنی حذف (نیم‌فاصله و اعراب). */
+    fun mapChar(ch: Char): Char? = when (ch) {
+        'ي' -> 'ی'
+        'ك' -> 'ک'
+        'أ', 'إ', 'آ', 'ٱ' -> 'ا'
+        'ة', 'ۀ' -> 'ه'
+        'ؤ' -> 'و'
+        'ئ' -> 'ی'
+        '\u200C' -> null
+        in '\u064B'..'\u0652' -> null
+        else -> ch.lowercaseChar()
+    }
+
     /** یکسان‌سازی حروف عربی/فارسی و حذف اعراب برای جستجو. */
     fun normalize(input: String): String {
         val sb = StringBuilder(input.length)
         for (ch in input) {
-            when (ch) {
-                'ي' -> sb.append('ی')
-                'ك' -> sb.append('ک')
-                'أ', 'إ', 'آ', 'ٱ' -> sb.append('ا')
-                'ة', 'ۀ' -> sb.append('ه')
-                'ؤ' -> sb.append('و')
-                'ئ' -> sb.append('ی')
-                '\u200C' -> Unit
-                in '\u064B'..'\u0652' -> Unit
-                else -> sb.append(ch.lowercaseChar())
-            }
+            mapChar(ch)?.let { sb.append(it) }
         }
         return sb.toString()
     }

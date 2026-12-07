@@ -16,13 +16,18 @@ class SearchHighlightTest {
     }
 
     @Test
+    fun wordInsideAnotherWordIsNotAMatch() {
+        assertTrue(matchRanges("میشکوندم", "کون").isEmpty())
+    }
+
+    @Test
     fun blankQueryHasNoMatches() {
         assertTrue(matchRanges("متن", "  ").isEmpty())
     }
 
     @Test
     fun snippetKeepsTheMatchAndMarksCutSides() {
-        val body = "ا".repeat(100) + "مامان" + "ب".repeat(100)
+        val body = "ا".repeat(100) + " مامان " + "ب".repeat(100)
         val snippet = snippetAround(body, "مامان", radius = 5)
 
         assertTrue(snippet.contains("مامان"))

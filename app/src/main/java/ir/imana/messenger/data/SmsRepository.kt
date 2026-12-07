@@ -18,6 +18,7 @@ import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.data.model.MessageHit
 import ir.imana.messenger.data.model.OutboxState
 import ir.imana.messenger.util.PhoneNumbers
+import ir.imana.messenger.util.SearchWords
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -493,17 +494,25 @@ class SmsRepository(
             if (normalized.length < 2) return@withContext emptyList()
             val names = contacts.snapshot()
             try {
-                messageDao.search(normalized, limit).map { row ->
-                    MessageHit(
-                        messageId = row.id,
-                        threadId = row.threadId,
-                        address = row.address,
-                        name = names[PhoneNumbers.canonical(row.address)],
-                        body = row.body,
-                        date = row.date,
-                        isIncoming = row.isIncoming,
-                    )
-                }
+                // LIKE فقط پیش‌فیلتر است؛ «کلمهٔ کامل» در همین‌جا غربال می‌شود.
+                val fetchLimit = (limit * 5).coerceAtMost(2_000)
+                messageDao.search(normalized, fetchLimit)
+                    .filter { row ->
+                        SearchWords.containsWord(row.body, normalized) ||
+                            TextNormalizer.normalize(row.address).contains(normalized)
+                    }
+                    .take(limit)
+                    .map { row ->
+                        MessageHit(
+                            messageId = row.id,
+                            threadId = row.threadId,
+                            address = row.address,
+                            name = names[PhoneNumbers.canonical(row.address)],
+                            body = row.body,
+                            date = row.date,
+                            isIncoming = row.isIncoming,
+                        )
+                    }
             } catch (_: Throwable) {
                 emptyList()
             }

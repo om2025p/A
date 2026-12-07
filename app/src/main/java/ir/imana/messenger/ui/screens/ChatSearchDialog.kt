@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.util.PhoneNumbers
+import ir.imana.messenger.util.SearchWords
 import ir.imana.messenger.util.TimeFormat
 
 @Composable
@@ -33,7 +34,8 @@ fun ChatSearchDialog(
     var query by remember { mutableStateOf("") }
     val results = remember(messages, query) {
         val q = query.trim()
-        if (q.isEmpty()) emptyList() else messages.filter { it.body.contains(q, ignoreCase = true) }.reversed()
+        if (q.length < 2) emptyList()
+        else messages.filter { SearchWords.containsWord(it.body, q) }.reversed()
     }
     val marker = Color(0xFFFFF176)
 
