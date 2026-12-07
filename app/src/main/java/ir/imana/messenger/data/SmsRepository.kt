@@ -94,14 +94,12 @@ class SmsRepository(
         withContext(io) {
             val names = contacts.snapshot()
             val map = LinkedHashMap<Long, Acc>()
+            // بدون ستون BODY: کل تاریخچه خوانده می‌شود، نه فقط چند هزار پیام آخر.
             val projection = arrayOf(
-                Telephony.Sms._ID,
                 Telephony.Sms.THREAD_ID,
                 Telephony.Sms.ADDRESS,
-                Telephony.Sms.BODY,
                 Telephony.Sms.DATE,
                 Telephony.Sms.READ,
-                Telephony.Sms.TYPE,
             )
             try {
                 resolver.query(
@@ -112,28 +110,42 @@ class SmsRepository(
                     Telephony.Sms.DATE + " DESC",
                 )?.use { c ->
                     var scanned = 0
-                    while (c.moveToNext() && scanned < 3000) {
+                    while (c.moveToNext() && scanned < 200_000) {
                         scanned++
-                        val threadId = c.getLong(1)
+                        val threadId = c.getLong(0)
                         if (threadId <= 0) continue
-                        val address = c.getString(2) ?: ""
-                        val body = c.getString(3) ?: ""
-                        val date = c.getLong(4)
-                        val read = c.getInt(5) == 1
                         val acc = map[threadId]
                         if (acc == null) {
                             map[threadId] = Acc(
                                 threadId = threadId,
-                                address = address,
-                                snippet = body,
-                                date = date,
-                                unread = if (read) 0 else 1,
+                                address = c.getString(1) ?: "",
+                                snippet = "",
+                                date = c.getLong(2),
+                                unread = if (c.getInt(3) == 1) 0 else 1,
                                 count = 1,
                             )
                         } else {
                             acc.count++
-                            if (!read) acc.unread++
+                            if (c.getInt(3) != 1) acc.unread++
                         }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+
+            // متن آخرین پیام هر گفتگو، با یک پرس‌وجوی سبک روی جدول conversations
+            try {
+                resolver.query(
+                    Telephony.Sms.Conversations.CONTENT_URI,
+                    arrayOf("thread_id", "snippet"),
+                    null,
+                    null,
+                    null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val acc = map[c.getLong(0)] ?: continue
+                        val snippet = c.getString(1)
+                        if (!snippet.isNullOrBlank()) acc.snippet = snippet
                     }
                 }
             } catch (_: Throwable) {
@@ -282,7 +294,7 @@ class SmsRepository(
                     Telephony.Sms.DATE + " DESC",
                 )?.use { c ->
                     var scanned = 0
-                    while (c.moveToNext() && scanned < 1500) {
+                    while (c.moveToNext() && scanned < 5000) {
                         scanned++
                         val type = c.getInt(6)
                         val status = c.getInt(7)
