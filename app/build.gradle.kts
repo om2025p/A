@@ -13,8 +13,8 @@ android {
         applicationId = "ir.imana.messenger"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.1.0"
+        versionCode = 18
+        versionName = "2.1.2"
         vectorDrawables { useSupportLibrary = true }
         resourceConfigurations += listOf("fa")
     }
@@ -74,11 +74,14 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
-
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

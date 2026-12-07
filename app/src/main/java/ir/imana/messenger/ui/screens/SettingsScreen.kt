@@ -24,6 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,7 +36,10 @@ import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.FilterChip
@@ -56,8 +63,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.imana.messenger.data.SettingsRepository
+import java.util.Locale
 import ir.imana.messenger.data.db.BlockedNumber
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.util.PhoneNumbers
@@ -82,12 +92,61 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val deliveryReports: StateFlow<Boolean> = locator.settings.deliveryReportsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val syncing: StateFlow<Boolean> = locator.smsRepo.syncing
+    val storedCountFlow: StateFlow<Int> = locator.smsRepo.storedCount
+    val lastErrorFlow: StateFlow<String?> = locator.smsRepo.lastError
+    val lastSyncFlow: StateFlow<Long> = locator.smsRepo.lastSyncAt
+
+    fun syncNow(forceFull: Boolean) {
+        viewModelScope.launch { locator.smsRepo.runSync(forceFull) }
+    }
+
+    fun refreshCounters() {
+        viewModelScope.launch { locator.smsRepo.refreshCounters() }
+    }
+
     val groupingMode: StateFlow<String> = locator.settings.groupingMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "tree")
 
     fun setGroupingMode(mode: String) {
         viewModelScope.launch { locator.settings.setGroupingMode(mode) }
     }
+
+    suspend fun loadStats(): SettingsStats = withContext(Dispatchers.IO) {
+        val dao = locator.db.messageDao()
+        val total = runCatchingCount { dao.count() }
+        val incoming = runCatchingCount { dao.incomingCount() }
+        val outgoing = runCatchingCount { dao.outgoingCount() }
+        val unread = runCatchingCount { dao.unreadCount() }
+        val years = try {
+            val buckets = LinkedHashMap<Int, Int>()
+            dao.allDates().forEach { millis ->
+                val year = PersianDate.parts(millis).year
+                buckets[year] = (buckets[year] ?: 0) + 1
+            }
+            buckets.entries.sortedByDescending { it.key }.map { it.key to it.value }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val app = getApplication<Application>()
+        val dbFile = app.getDatabasePath("imana.db")
+        val bytes = listOf("", "-wal", "-shm").sumOf { suffix ->
+            try {
+                val file = java.io.File(dbFile.path + suffix)
+                if (file.exists()) file.length() else 0L
+            } catch (_: Throwable) {
+                0L
+            }
+        }
+        SettingsStats(total, incoming, outgoing, unread, years, bytes)
+    }
+
+    private suspend fun runCatchingCount(block: suspend () -> Int): Int =
+        try {
+            block()
+        } catch (_: Throwable) {
+            0
+        }
 
     val confirmTwice: StateFlow<Boolean> = locator.settings.confirmTwiceEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -128,6 +187,18 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val tariff by vm.tariff.collectAsState()
     val confirmTwice by vm.confirmTwice.collectAsState()
     val groupingMode by vm.groupingMode.collectAsState()
+    val syncing by vm.syncing.collectAsState()
+    val storedCount by vm.storedCountFlow.collectAsState()
+    val lastError by vm.lastErrorFlow.collectAsState()
+    val lastSyncMillis by vm.lastSyncFlow.collectAsState()
+    var tab by remember { mutableIntStateOf(0) }
+    var showRebuild by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.refreshCounters() }
+    var statsOpen by remember { mutableStateOf(false) }
+    var stats by remember { mutableStateOf<SettingsStats?>(null) }
+    LaunchedEffect(statsOpen) {
+        if (statsOpen) stats = vm.loadStats()
+    }
     var showTariffDialog by remember { mutableStateOf(false) }
     var tariffInput by remember { mutableStateOf("") }
 
@@ -186,15 +257,27 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("تنظیمات", fontWeight = FontWeight.Bold) }) },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            val tabTitles = remember { listOf("پیام‌ها", "ارسال", "نمایش", "بیشتر") }
+            TabRow(selectedTabIndex = tab) {
+                tabTitles.forEachIndexed { index, title ->
+                    Tab(
+                        selected = tab == index,
+                        onClick = { tab = index },
+                        text = { Text(title) },
+                    )
+                }
+            }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
 
+            when (tab) {
+                0 -> {
             SettingCard(title = "اپ پیامک پیش‌فرض") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -245,6 +328,92 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
 
+            SettingCard(title = "همگام‌سازی پیام‌ها") {
+                Text(
+                    if (syncing) "در حال همگام‌سازی با دفترچه گوشی…"
+                    else if (lastError != null) "آخرین تلاش ناموفق: " + lastError
+                    else "همگام‌سازی خودکار فعال است. اگر پیامی در فهرست نیست، یک‌بار دستی اجرا کن.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (lastError != null) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    "پیام‌های ذخیره‌شده: " + PhoneNumbers.toPersianDigits(storedCount.toString()) +
+                        if (lastSyncMillis > 0) "  ·  آخرین همگام‌سازی: " + timeText(lastSyncMillis) else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(8.dp))
+                Row {
+                    Button(onClick = { vm.syncNow(false) }, enabled = !syncing) {
+                        Text("همگام‌سازی الان")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = { showRebuild = true }, enabled = !syncing) {
+                        Text("بازسازی کامل")
+                    }
+                }
+            }
+
+            SettingCard(title = "آمار پیام‌ها") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { statsOpen = !statsOpen },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (statsOpen) "بستن تفکیک" else "دیدن تفکیک",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (statsOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (statsOpen) {
+                    Spacer(Modifier.size(8.dp))
+                    val current = stats
+                    if (current == null) {
+                        Text(
+                            "در حال محاسبه…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        StatRow("کل پیام‌ها", formatCount(current.total), bold = true)
+                        StatRow("دریافتی", formatCount(current.incoming))
+                        StatRow("ارسالی", formatCount(current.outgoing))
+                        StatRow("خوانده‌نشده", formatCount(current.unread))
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            "به تفکیک سال",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (current.years.isEmpty()) {
+                            Text(
+                                "هنوز پیامی ثبت نشده است.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            current.years.forEach { (year, count) ->
+                                StatRow("سال " + PhoneNumbers.toPersianDigits(year.toString()), formatCount(count))
+                            }
+                        }
+                        Spacer(Modifier.size(8.dp))
+                        StatRow("حجم دفترچه", formatBytes(current.dbBytes))
+                    }
+                }
+            }
+
+                }
+                1 -> {
             SettingCard(title = "زمان لغو ارسال") {
                 Text(
                     "پیام بعد از زدن دکمه ارسال، این مدت در صف می‌ماند تا بتوانی لغو کنی. الان: ${delayLabel(undoDelay)}",
@@ -253,46 +422,6 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 )
                 Spacer(Modifier.width(4.dp))
                 Button(onClick = { showDelayDialog = true }) { Text("تغییر زمان") }
-            }
-
-            SettingCard(title = "گروه‌بندی فهرست گفتگوها") {
-                Text(
-                    if (groupingMode == "tree") {
-                        "درختی: سال و ماه جمع می‌شوند و داخل هر ماه، پیام‌ها بر اساس روز گروه‌بندی می‌شوند."
-                    } else {
-                        "خطی: همه گفتگوها پشت سر هم، با سرصفحه امروز / دیروز / تاریخ."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.size(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(
-                        selected = groupingMode == "tree",
-                        onClick = { vm.setGroupingMode("tree") },
-                        label = { Text("درختی") },
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    FilterChip(
-                        selected = groupingMode == "flat",
-                        onClick = { vm.setGroupingMode("flat") },
-                        label = { Text("خطی") },
-                    )
-                }
-            }
-
-            SettingCard(title = "تأیید دو مرحله‌ای") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "برای حذف پیام، حذف گفتگو، مسدودسازی و ارسال مجدد دو بار تأیید گرفته شود",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = confirmTwice,
-                        onCheckedChange = { vm.setConfirmTwice(it) },
-                    )
-                }
             }
 
             SettingCard(title = "تعرفه پیامک") {
@@ -327,6 +456,34 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
 
+                }
+                2 -> {
+            SettingCard(title = "گروه‌بندی فهرست گفتگوها") {
+                Text(
+                    if (groupingMode == "tree") {
+                        "درختی: سال و ماه جمع می‌شوند و داخل هر ماه، پیام‌ها بر اساس روز گروه‌بندی می‌شوند."
+                    } else {
+                        "خطی: همه گفتگوها پشت سر هم، با سرصفحه امروز / دیروز / تاریخ."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = groupingMode == "tree",
+                        onClick = { vm.setGroupingMode("tree") },
+                        label = { Text("درختی") },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = groupingMode == "flat",
+                        onClick = { vm.setGroupingMode("flat") },
+                        label = { Text("خطی") },
+                    )
+                }
+            }
+
             SettingCard(title = "اعلان‌ها") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -354,6 +511,22 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         )
                         Text(label, style = MaterialTheme.typography.bodyMedium)
                     }
+                }
+            }
+
+                }
+                else -> {
+            SettingCard(title = "تأیید دو مرحله‌ای") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "برای حذف پیام، حذف گفتگو، مسدودسازی و ارسال مجدد دو بار تأیید گرفته شود",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = confirmTwice,
+                        onCheckedChange = { vm.setConfirmTwice(it) },
+                    )
                 }
             }
 
@@ -399,8 +572,34 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 )
             }
 
+                }
+            }
             Spacer(Modifier.width(16.dp))
+            }
         }
+    }
+
+    if (showRebuild) {
+        AlertDialog(
+            onDismissRequest = { showRebuild = false },
+            title = { Text("بازسازی دفترچه پیام‌ها") },
+            text = {
+                Text(
+                    "پیام‌های ذخیره‌شده در ایمانا پاک و دوباره از دفترچه گوشی خوانده می‌شوند. " +
+                        "هیچ پیامی از گوشی حذف نمی‌شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRebuild = false
+                    vm.syncNow(true)
+                }) { Text("بازسازی کن") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebuild = false }) { Text("انصراف") }
+            },
+        )
     }
 
     if (showTariffDialog) {
@@ -508,4 +707,64 @@ private fun SettingCard(title: String, content: @Composable () -> Unit) {
             content()
         }
     }
+}
+
+data class SettingsStats(
+    val total: Int,
+    val incoming: Int,
+    val outgoing: Int,
+    val unread: Int,
+    val years: List<Pair<Int, Int>>,
+    val dbBytes: Long,
+)
+
+@Composable
+private fun StatRow(label: String, value: String, bold: Boolean = false) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+private fun formatCount(value: Int): String {
+    val raw = value.toString()
+    val grouped = StringBuilder()
+    raw.forEachIndexed { index, ch ->
+        if (index > 0 && (raw.length - index) % 3 == 0) grouped.append('\u066C')
+        grouped.append(ch)
+    }
+    return PhoneNumbers.toPersianDigits(grouped.toString())
+}
+
+private fun formatBytes(bytes: Long): String {
+    val kb = bytes / 1024.0
+    return if (kb < 1024) {
+        String.format(Locale.US, "%.0f کیلوبایت", kb)
+    } else {
+        String.format(Locale.US, "%.1f مگابایت", kb / 1024.0)
+    }
+}
+
+private fun timeText(millis: Long): String {
+    val text = try {
+        java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(millis))
+    } catch (_: Throwable) {
+        ""
+    }
+    return PhoneNumbers.toPersianDigits(text)
 }

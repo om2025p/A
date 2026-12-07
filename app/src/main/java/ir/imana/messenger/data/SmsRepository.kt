@@ -12,6 +12,7 @@ import ir.imana.messenger.data.db.OutboxDao
 import ir.imana.messenger.data.db.OutboxMessage
 import ir.imana.messenger.data.db.StoredMessage
 import ir.imana.messenger.data.db.ThreadFlagDao
+import ir.imana.messenger.data.db.ThreadSummary
 import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.data.model.MessageHit
@@ -21,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,6 +62,9 @@ class SmsRepository(
     }
 
     val syncing = MutableStateFlow(false)
+    val lastSyncAt = MutableStateFlow(0L)
+    val lastError = MutableStateFlow<String?>(null)
+    val storedCount = MutableStateFlow(0)
     private var syncRunning = false
 
     fun refresh() {
@@ -67,27 +72,34 @@ class SmsRepository(
         scope.launch { runSync() }
     }
 
-    suspend fun runSync() {
+    suspend fun refreshCounters() {
+        storedCount.value = try {
+            messageDao.count()
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    suspend fun runSync(forceFull: Boolean = false) {
         if (syncRunning) return
         syncRunning = true
         syncing.value = true
         try {
-            sync.sync()
-        } catch (_: Throwable) {
+            val result = sync.sync(forceFull)
+            lastError.value = result.error
+            storedCount.value = try {
+                messageDao.count()
+            } catch (_: Throwable) {
+                0
+            }
+        } catch (e: Throwable) {
+            lastError.value = e.message
         } finally {
+            lastSyncAt.value = System.currentTimeMillis()
             syncRunning = false
             syncing.value = false
         }
     }
-
-    private data class Acc(
-        val threadId: Long,
-        var address: String,
-        var snippet: String,
-        var date: Long,
-        var unread: Int,
-        var count: Int,
-    )
 
     fun conversationsFlow(): Flow<List<Conversation>> = combine(
         messageDao.summariesFlow(),
@@ -96,11 +108,13 @@ class SmsRepository(
         outboxDao.visibleFlow(),
     ) { summaries, flags, blocked, visible ->
         withContext(io) {
+            // اگر دفترچه محلی هنوز خالی است، مستقیم از دفترچه گوشی نمایش می‌دهیم تا کاربر چیزی از دست ندهد.
+            val rows = if (summaries.isEmpty()) providerSummaries() else summaries
             val names = contacts.snapshot()
             val flagMap = flags.associateBy { it.threadId }
             val blockedSet = blocked.map { it.number }.toSet()
 
-            val result = summaries.map { row ->
+            val result = rows.map { row ->
                 val canonical = PhoneNumbers.canonical(row.address)
                 val flag = flagMap[row.threadId]
                 Conversation(
@@ -155,8 +169,69 @@ class SmsRepository(
             result.sortWith(
                 compareByDescending<Conversation> { it.pinned }.thenByDescending { it.date }
             )
-            result
+            result.toList()
         }
+    }.catch { emit(emptyList<Conversation>()) }
+
+    /** خواندن فهرست گفتگوها از دفترچه گوشی، فقط برای زمانی که دفترچه محلی خالی است. */
+    private fun providerSummaries(): List<ThreadSummary> {
+        val map = LinkedHashMap<Long, ThreadSummary>()
+        try {
+            resolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(
+                    Telephony.Sms.THREAD_ID,
+                    Telephony.Sms.ADDRESS,
+                    Telephony.Sms.DATE,
+                    Telephony.Sms.READ,
+                ),
+                null,
+                null,
+                Telephony.Sms.DATE + " DESC",
+            )?.use { c ->
+                var scanned = 0
+                while (c.moveToNext() && scanned < 200_000) {
+                    scanned++
+                    val threadId = c.getLong(0)
+                    if (threadId <= 0) continue
+                    val old = map[threadId]
+                    map[threadId] = if (old == null) {
+                        ThreadSummary(
+                            threadId = threadId,
+                            address = c.getString(1) ?: "",
+                            snippet = "",
+                            date = c.getLong(2),
+                            messageCount = 1,
+                            unreadCount = if (c.getInt(3) == 1) 0 else 1,
+                        )
+                    } else {
+                        old.copy(
+                            messageCount = old.messageCount + 1,
+                            unreadCount = old.unreadCount + if (c.getInt(3) == 1) 0 else 1,
+                        )
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            resolver.query(
+                Telephony.Sms.Conversations.CONTENT_URI,
+                arrayOf("thread_id", "snippet"),
+                null,
+                null,
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val tid = c.getLong(0)
+                    val snippet = c.getString(1)
+                    val old = map[tid] ?: continue
+                    if (!snippet.isNullOrBlank()) map[tid] = old.copy(snippet = snippet)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return map.values.sortedByDescending { it.date }
     }
 
     fun messagesFlow(threadId: Long, address: String): Flow<List<Message>> {
@@ -167,15 +242,76 @@ class SmsRepository(
         }
         return combine(rows, outboxDao.visibleFlow()) { stored, visible ->
             withContext(io) {
-                mergeMessages(threadId, address, stored, visible)
+                val base = if (stored.isEmpty()) providerMessages(threadId, address) else stored.map { it.toMessage() }
+                mergeMessages(threadId, address, base, visible)
             }
-        }
+        }.catch { emit(emptyList<Message>()) }
     }
+
+    private fun providerMessages(threadId: Long, address: String): List<Message> {
+        val list = ArrayList<Message>()
+        val selection: String
+        val args: Array<String>
+        if (threadId > 0L) {
+            selection = Telephony.Sms.THREAD_ID + " = ?"
+            args = arrayOf(threadId.toString())
+        } else {
+            selection = Telephony.Sms.ADDRESS + " = ?"
+            args = arrayOf(address)
+        }
+        try {
+            resolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(
+                    Telephony.Sms._ID,
+                    Telephony.Sms.THREAD_ID,
+                    Telephony.Sms.ADDRESS,
+                    Telephony.Sms.BODY,
+                    Telephony.Sms.DATE,
+                    Telephony.Sms.READ,
+                    Telephony.Sms.TYPE,
+                ),
+                selection,
+                args,
+                Telephony.Sms.DATE + " ASC",
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val type = c.getInt(6)
+                    list.add(
+                        Message(
+                            id = c.getLong(0),
+                            threadId = c.getLong(1),
+                            address = c.getString(2) ?: address,
+                            body = c.getString(3) ?: "",
+                            date = c.getLong(4),
+                            isIncoming = type == Telephony.Sms.MESSAGE_TYPE_INBOX,
+                            read = c.getInt(5) == 1,
+                            failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED,
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return list
+    }
+
+    private fun StoredMessage.toMessage(): Message = Message(
+        id = id,
+        threadId = threadId,
+        address = address,
+        body = body,
+        date = date,
+        isIncoming = isIncoming,
+        read = read,
+        failed = failed,
+        subscriptionId = subscriptionId,
+    )
 
     private suspend fun mergeMessages(
         threadId: Long,
         address: String,
-        stored: List<StoredMessage>,
+        base: List<Message>,
         visible: List<OutboxMessage>,
     ): List<Message> {
         val outboxByProvider = try {
@@ -189,23 +325,14 @@ class SmsRepository(
             emptyMap()
         }
 
-        val list = ArrayList<Message>(stored.size + visible.size)
-        stored.forEach { row ->
+        val list = ArrayList<Message>(base.size + visible.size)
+        base.forEach { row ->
             val outbox = outboxByProvider[row.id]
             val parts = outbox?.let { partsByMessage[it.id] } ?: emptyList()
             list.add(
-                Message(
-                    id = row.id,
-                    threadId = row.threadId,
-                    address = row.address,
-                    body = row.body,
-                    date = row.date,
-                    isIncoming = row.isIncoming,
-                    read = row.read,
-                    failed = row.failed,
+                row.copy(
                     outboxId = outbox?.id,
                     outboxState = outbox?.state,
-                    subscriptionId = row.subscriptionId,
                     partsTotal = outbox?.partsTotal ?: 1,
                     partsSent = parts.count { it.sent },
                     partsDelivered = parts.count { it.delivered },

@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StoredMessage::class,
     ],
     version = 6,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class ImanaDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao

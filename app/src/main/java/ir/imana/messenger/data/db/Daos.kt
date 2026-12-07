@@ -161,6 +161,18 @@ interface MessageDao {
     @Query("SELECT COUNT(*) FROM messages")
     suspend fun count(): Int
 
+    @Query("SELECT COUNT(*) FROM messages WHERE isIncoming = 1")
+    suspend fun incomingCount(): Int
+
+    @Query("SELECT COUNT(*) FROM messages WHERE isIncoming = 0")
+    suspend fun outgoingCount(): Int
+
+    @Query("SELECT COUNT(*) FROM messages WHERE read = 0 AND isIncoming = 1")
+    suspend fun unreadCount(): Int
+
+    @Query("SELECT date FROM messages")
+    suspend fun allDates(): List<Long>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(rows: List<StoredMessage>)
 
@@ -178,6 +190,9 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE threadId = :threadId")
     suspend fun deleteThread(threadId: Long)
+
+    @Query("DELETE FROM messages")
+    suspend fun clearAll()
 
     @Query(
         """

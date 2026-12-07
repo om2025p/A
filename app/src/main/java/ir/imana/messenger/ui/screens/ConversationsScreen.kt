@@ -35,8 +35,10 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,6 +133,10 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     val expandedNodes: StateFlow<Set<String>> = locator.settings.expandedNodes
         .map { parseNodes(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), defaultNodes())
+
+    fun syncNow(forceFull: Boolean) {
+        viewModelScope.launch { locator.smsRepo.runSync(forceFull) }
+    }
 
     fun setGroupingMode(mode: String) {
         viewModelScope.launch { locator.settings.setGroupingMode(mode) }
@@ -432,6 +438,29 @@ fun ConversationsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+
+                if (!syncing && items.isEmpty() && query.isBlank()) {
+                    item(key = "empty-state") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                if (archived) "چیزی در آرشیو نیست." else "هیچ گفتگویی نمایش داده نمی‌شود.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (!archived) {
+                                Spacer(Modifier.width(10.dp))
+                                Button(onClick = { vm.syncNow(false) }) {
+                                    Text("همگام‌سازی با گوشی")
+                                }
+                            }
                         }
                     }
                 }
