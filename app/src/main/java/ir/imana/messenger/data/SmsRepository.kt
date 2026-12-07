@@ -227,7 +227,7 @@ class SmsRepository(
                     projection,
                     selection,
                     args,
-                    Telephony.Sms.DATE + " ASC",
+                    Telephony.Sms.DATE + " DESC",
                 )?.use { c ->
                     var scanned = 0
                     while (c.moveToNext() && scanned < 1500) {
