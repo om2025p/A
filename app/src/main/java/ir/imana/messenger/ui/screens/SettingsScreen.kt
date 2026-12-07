@@ -67,11 +67,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.imana.messenger.data.SettingsRepository
+import ir.imana.messenger.data.SmsRepository
 import java.util.Locale
 import ir.imana.messenger.data.db.BlockedNumber
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.util.PhoneNumbers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -97,6 +99,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val lastErrorFlow: StateFlow<String?> = locator.smsRepo.lastError
     val lastSyncFlow: StateFlow<Long> = locator.smsRepo.lastSyncAt
     val providerTotalFlow: StateFlow<Int> = locator.smsRepo.providerTotal
+    private val _diagnostics = MutableStateFlow<SmsRepository.Diagnostics?>(null)
+    val diagnostics: StateFlow<SmsRepository.Diagnostics?> = _diagnostics
+
+    fun loadDiagnostics() {
+        viewModelScope.launch { _diagnostics.value = locator.smsRepo.diagnostics(0) }
+    }
 
     fun syncNow(forceFull: Boolean) {
         viewModelScope.launch { locator.smsRepo.runSync(forceFull) }
@@ -193,6 +201,11 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val lastError by vm.lastErrorFlow.collectAsState()
     val lastSyncMillis by vm.lastSyncFlow.collectAsState()
     val providerTotal by vm.providerTotalFlow.collectAsState()
+    val diagnostics by vm.diagnostics.collectAsState()
+    var showDiagnostics by remember { mutableStateOf(false) }
+    LaunchedEffect(showDiagnostics) {
+        if (showDiagnostics) vm.loadDiagnostics()
+    }
     var tab by remember { mutableIntStateOf(0) }
     var showRebuild by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.refreshCounters() }
@@ -363,6 +376,90 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(onClick = { showRebuild = true }, enabled = !syncing) {
                         Text("بازسازی کامل")
+                    }
+                }
+            }
+
+            SettingCard(title = "تشخیص") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDiagnostics = !showDiagnostics },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "اعداد دقیق برای عیب‌یابی",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (showDiagnostics) Icons.Filled.ExpandLess
+                        else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (showDiagnostics) {
+                    Spacer(Modifier.size(8.dp))
+                    val d = diagnostics
+                    if (d == null) {
+                        Text(
+                            "در حال خواندن…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        val rows = listOf(
+                            "پیام‌های گوشی" to d.providerCount,
+                            "پیام‌های ذخیره‌شده" to d.dbCount,
+                            "گفتگوها در دفترچه" to d.threadCount,
+                            "گفتگوهای ساخته‌شده" to d.summaryCount,
+                            "پیام با تاریخ نامعتبر" to d.bogusDateCount,
+                            "ردیف‌های رد‌شده در آخرین همگام‌سازی" to d.skippedRows,
+                        )
+                        rows.forEach { (label, value) ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    if (value < 0) "خطا" else PhoneNumbers.toPersianDigits(
+                                        value.toString()
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (value < 0) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        if (d.oldestDate > 0) {
+                            Text(
+                                "قدیمی‌ترین پیام: " + timeText(d.oldestDate),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (d.error != null) {
+                            Text(
+                                "خطای همگام‌سازی: " + d.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (d.rowError != null) {
+                            Text(
+                                "ردیف معیوب: " + d.rowError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Spacer(Modifier.size(8.dp))
+                        OutlinedButton(onClick = { vm.loadDiagnostics() }) {
+                            Text("تازه‌سازی اعداد")
+                        }
                     }
                 }
             }

@@ -181,6 +181,15 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE address = :address ORDER BY date ASC")
     suspend fun byAddressOnce(address: String): List<StoredMessage>
 
+    @Query("SELECT COUNT(DISTINCT threadId) FROM messages")
+    suspend fun threadCount(): Int
+
+    @Query("SELECT COUNT(*) FROM messages WHERE date < 1262304000000")
+    suspend fun bogusDateCount(): Int
+
+    @Query("SELECT MIN(date) FROM messages")
+    suspend fun oldestDate(): Long
+
     @Query("SELECT IFNULL(MAX(id), 0) FROM messages")
     suspend fun maxId(): Long
 

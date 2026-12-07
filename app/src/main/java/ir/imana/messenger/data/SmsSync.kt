@@ -36,6 +36,8 @@ data class SyncResult(
     val imported: Int,
     val error: String? = null,
     val providerTotal: Int = -1,
+    val skipped: Int = 0,
+    val rowError: String? = null,
 )
 
 class SmsSync(
@@ -59,6 +61,8 @@ class SmsSync(
 
         val providerTotal = providerCount(resolver)
         var imported = 0
+        var skipped = 0
+        var rowError: String? = null
         var error: String? = null
         var rounds = 0
         var useFullProjection = true
@@ -83,13 +87,16 @@ class SmsSync(
             } ?: break
 
             if (page.rows.isEmpty()) break
-            imported += flush(ArrayList(page.rows))
+            val flushed = flush(ArrayList(page.rows))
+            imported += flushed.inserted
+            skipped += flushed.skipped
+            if (flushed.error != null) rowError = flushed.error
             lastId = page.lastId
             if (page.rows.size < PAGE_SIZE) break
         }
 
         reconcileRead(resolver)
-        SyncResult(imported, error, providerTotal)
+        SyncResult(imported, error, providerTotal, skipped, rowError)
     }
 
     private class Page(val rows: List<StoredMessage>, val lastId: Long)
@@ -161,17 +168,51 @@ class SmsSync(
         -1
     }
 
-    private suspend fun flush(buffer: ArrayList<StoredMessage>): Int {
-        if (buffer.isEmpty()) return 0
+    private class FlushResult(val inserted: Int, val skipped: Int = 0, val error: String? = null)
+
+    /**
+     * یک ردیف خراب نباید بقیه صفحه را از بین ببرد: اگر درج گروهی شکست،
+     * تک‌تک درج می‌شویم و ردیف‌های معیوب شمرده و گزارش می‌شوند.
+     */
+    private suspend fun flush(buffer: ArrayList<StoredMessage>): FlushResult {
+        if (buffer.isEmpty()) return FlushResult(0)
         val batch = buffer.toList()
         buffer.clear()
-        return try {
+        try {
             dao.insertAll(batch)
-            batch.size
+            return FlushResult(batch.size)
         } catch (e: Throwable) {
-            Log.e("SmsSync", "insert failed", e)
-            0
+            Log.e("SmsSync", "batch insert failed, retrying row by row", e)
         }
+        var inserted = 0
+        var skipped = 0
+        var error: String? = null
+        for (row in batch) {
+            try {
+                dao.insertAll(listOf(row))
+                inserted++
+            } catch (inner: Throwable) {
+                skipped++
+                if (error == null) {
+                    error = "id=${row.id} @${row.address}: ${inner.message}"
+                }
+                try {
+                    dao.insertAll(
+                        listOf(
+                            row.copy(
+                                address = row.address.ifBlank { "ناشناس" },
+                                body = row.body.take(20_000),
+                                bodyNorm = row.bodyNorm.take(20_000),
+                            )
+                        )
+                    )
+                    inserted++
+                    skipped--
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return FlushResult(inserted, skipped, error)
     }
 
     private suspend fun reconcileRead(resolver: ContentResolver) {

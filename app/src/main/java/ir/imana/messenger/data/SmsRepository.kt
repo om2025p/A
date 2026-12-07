@@ -71,6 +71,8 @@ class SmsRepository(
     val lastError = MutableStateFlow<String?>(null)
     val storedCount = MutableStateFlow(0)
     val providerTotal = MutableStateFlow(-1)
+    val skippedRows = MutableStateFlow(0)
+    val rowError = MutableStateFlow<String?>(null)
     private var syncRunning = false
 
     fun refresh() {
@@ -84,6 +86,11 @@ class SmsRepository(
         val summaryCount: Int,
         val listedCount: Int,
         val error: String?,
+        val threadCount: Int = -1,
+        val bogusDateCount: Int = -1,
+        val oldestDate: Long = 0,
+        val skippedRows: Int = 0,
+        val rowError: String? = null,
     )
 
     suspend fun diagnostics(listedCount: Int): Diagnostics = withContext(io) {
@@ -103,7 +110,25 @@ class SmsRepository(
         } catch (e: Throwable) {
             -1
         }
-        Diagnostics(provider, dbCount, summaries, listedCount, lastError.value)
+        val threads = try {
+            messageDao.threadCount()
+        } catch (_: Throwable) {
+            -1
+        }
+        val bogus = try {
+            messageDao.bogusDateCount()
+        } catch (_: Throwable) {
+            -1
+        }
+        val oldest = try {
+            messageDao.oldestDate()
+        } catch (_: Throwable) {
+            0L
+        }
+        Diagnostics(
+            provider, dbCount, summaries, listedCount, lastError.value,
+            threads, bogus, oldest, skippedRows.value, rowError.value,
+        )
     }
 
     suspend fun refreshCounters() {
@@ -124,6 +149,8 @@ class SmsRepository(
                 val result = sync.sync(forceFull && pass == 0)
                 pass++
                 lastError.value = result.error
+                skippedRows.value += result.skipped
+                if (result.rowError != null) rowError.value = result.rowError
                 if (result.providerTotal >= 0) providerTotal.value = result.providerTotal
                 refreshCounters()
                 val stored = storedCount.value
