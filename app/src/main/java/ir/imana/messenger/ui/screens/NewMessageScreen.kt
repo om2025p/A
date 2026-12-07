@@ -114,7 +114,8 @@ fun NewMessageScreen(
                     Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (!selected.contains(number)) selected.add(number)
+                            selected.removeAll { PhoneNumbers.sameNumber(it, number) }
+                            selected.add(number)
                             vm.query.value = ""
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -159,13 +160,10 @@ fun NewMessageScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    if (checked) {
-                                        selected.removeAll {
-                                            PhoneNumbers.sameNumber(it, contact.number)
-                                        }
-                                    } else {
-                                        selected.add(contact.number)
+                                    selected.removeAll {
+                                        PhoneNumbers.sameNumber(it, contact.number)
                                     }
+                                    if (!checked) selected.add(contact.number)
                                 }
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,

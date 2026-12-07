@@ -31,15 +31,19 @@ class SmsRepository(
     private val resolver = context.contentResolver
     private val tick = MutableStateFlow(0L)
     private val io = Dispatchers.IO
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshRunnable = Runnable { tick.value = System.currentTimeMillis() }
 
     init {
         try {
             resolver.registerContentObserver(
                 Telephony.Sms.CONTENT_URI,
                 true,
-                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                object : ContentObserver(handler) {
                     override fun onChange(selfChange: Boolean) {
-                        tick.value = System.currentTimeMillis()
+                        // چند تغییر پشت سر هم (مثلاً ثبت و به‌روزرسانی یک پیام) فقط یک بازخوانی می‌سازد
+                        handler.removeCallbacks(refreshRunnable)
+                        handler.postDelayed(refreshRunnable, 250)
                     }
                 },
             )
@@ -87,7 +91,7 @@ class SmsRepository(
                     Telephony.Sms.DATE + " DESC",
                 )?.use { c ->
                     var scanned = 0
-                    while (c.moveToNext() && scanned < 5000) {
+                    while (c.moveToNext() && scanned < 3000) {
                         scanned++
                         val threadId = c.getLong(1)
                         if (threadId <= 0) continue
@@ -197,6 +201,11 @@ class SmsRepository(
         } catch (_: Throwable) {
             emptyMap()
         }
+        val partsByMessage = try {
+            outboxDao.allParts().groupBy { it.messageId }
+        } catch (_: Throwable) {
+            emptyMap()
+        }
         val projection = arrayOf(
             Telephony.Sms._ID,
             Telephony.Sms.THREAD_ID,
@@ -216,12 +225,14 @@ class SmsRepository(
                 arrayOf(threadId.toString()),
                 Telephony.Sms.DATE + " ASC",
             )?.use { c ->
-                while (c.moveToNext()) {
+                var scanned = 0
+                while (c.moveToNext() && scanned < 1500) {
+                    scanned++
                     val type = c.getInt(6)
                     val status = c.getInt(7)
                     val rowId = c.getLong(0)
                     val outbox = outboxByProvider[rowId]
-                    val parts = outbox?.let { outboxDao.parts(it.id) } ?: emptyList()
+                    val parts = outbox?.let { partsByMessage[it.id] } ?: emptyList()
                     list.add(
                         Message(
                             id = rowId,
@@ -248,7 +259,7 @@ class SmsRepository(
         }
 
         pending.forEach { msg ->
-            val parts = outboxDao.parts(msg.id)
+            val parts = partsByMessage[msg.id] ?: emptyList()
             list.add(
                 Message(
                     id = -msg.id,

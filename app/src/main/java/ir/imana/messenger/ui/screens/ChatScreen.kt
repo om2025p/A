@@ -75,6 +75,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+private sealed interface ChatItem {
+    data class Day(val label: String) : ChatItem
+    data class Msg(val message: Message) : ChatItem
+}
+
 data class PendingUi(
     val batchId: String,
     val remainingSeconds: Long,
@@ -91,7 +96,9 @@ class ChatViewModel(
     private val locator = ServiceLocator.get(app)
 
     val allRecipients: List<String> =
-        (listOf(address) + extraRecipients).filter { it.isNotBlank() }
+        (listOf(address) + extraRecipients)
+            .filter { it.isNotBlank() }
+            .distinctBy { PhoneNumbers.canonical(it) }
 
     val messages: StateFlow<List<Message>> =
         locator.smsRepo.messagesFlow(threadId, address)
@@ -196,15 +203,22 @@ fun ChatScreen(
     var text by remember { mutableStateOf(initialBody ?: "") }
     var sims by remember { mutableStateOf<List<SimInfo>>(emptyList()) }
     var simDialog by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) { sims = SimUtils.availableSims(context) }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+    val chatItems = remember(messages) {
+        val flat = ArrayList<ChatItem>(messages.size + 8)
+        var lastDay: String? = null
+        messages.forEach { message ->
+            val day = TimeFormat.dayLabel(message.date)
+            if (day != lastDay) {
+                flat.add(ChatItem.Day(day))
+                lastDay = day
+            }
+            flat.add(ChatItem.Msg(message))
         }
+        flat.asReversed()
     }
 
     val segments = remember(text) { GsmUtils.analyze(text) }
@@ -264,22 +278,23 @@ fun ChatScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 12.dp),
-            state = listState,
+            reverseLayout = true,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(messages.size) { index ->
-                val message = messages[index]
-                val previous = messages.getOrNull(index - 1)
-                val showDay = previous == null ||
-                    TimeFormat.dayLabel(previous.date) != TimeFormat.dayLabel(message.date)
-                if (showDay) {
-                    DaySeparator(TimeFormat.dayLabel(message.date))
+            items(chatItems.size, key = { index ->
+                when (val item = chatItems[index]) {
+                    is ChatItem.Msg -> "m-" + item.message.id + "-" + (item.message.outboxId ?: 0L)
+                    is ChatItem.Day -> "d-" + index
                 }
-                MessageBubble(
-                    message = message,
-                    onRetry = { vm.retry(message) },
-                    onDelete = { vm.delete(message) },
-                )
+            }) { index ->
+                when (val item = chatItems[index]) {
+                    is ChatItem.Day -> DaySeparator(item.label)
+                    is ChatItem.Msg -> MessageBubble(
+                        message = item.message,
+                        onRetry = { vm.retry(item.message) },
+                        onDelete = { vm.delete(item.message) },
+                    )
+                }
             }
         }
     }

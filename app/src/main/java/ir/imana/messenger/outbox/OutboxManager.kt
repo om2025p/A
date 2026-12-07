@@ -38,7 +38,9 @@ class OutboxManager(
         val now = System.currentTimeMillis()
         val segments = GsmUtils.analyze(body)
 
-        val targets = recipients.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val targets = recipients.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { PhoneNumbers.canonical(it) }
         targets.forEach { address ->
             val id = dao.insertMessage(
                 OutboxMessage(
@@ -82,6 +84,7 @@ class OutboxManager(
         if (claimed == 0) return
 
         val message = dao.byId(id) ?: return
+        if (message.insertedIntoProvider && message.providerId != null) return
         val deliveryReports = settings.deliveryReportsEnabled.first()
         val outcome = sender.send(message, deliveryReports)
 

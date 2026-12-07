@@ -45,7 +45,7 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE providerId = :providerId LIMIT 1")
     suspend fun byProviderId(providerId: Long): OutboxMessage?
 
-    @Query("UPDATE outbox SET state = :state WHERE id = :id AND state IN ('QUEUED','SENDING')")
+    @Query("UPDATE outbox SET state = :state WHERE id = :id AND state = 'QUEUED'")
     suspend fun claim(id: Long, state: String): Int
 
     @Query("UPDATE outbox SET state = :state, error = :error WHERE id = :id")
@@ -66,7 +66,7 @@ interface OutboxDao {
     @Query("UPDATE outbox SET state = 'CANCELLED' WHERE batchId = :batchId AND state IN ('QUEUED','SENDING')")
     suspend fun cancelBatch(batchId: String): Int
 
-    @Query("SELECT * FROM outbox WHERE state IN ('QUEUED','SENDING') AND sendAt <= :now ORDER BY sendAt ASC")
+    @Query("SELECT * FROM outbox WHERE state = 'QUEUED' AND sendAt <= :now ORDER BY sendAt ASC")
     suspend fun due(now: Long): List<OutboxMessage>
 
     @Query("SELECT * FROM outbox WHERE state IN ('QUEUED','SENDING') AND batchId = :batchId LIMIT 1")
@@ -83,6 +83,9 @@ interface OutboxDao {
 
     @Query("SELECT * FROM outbox_part WHERE messageId = :messageId ORDER BY partIndex")
     suspend fun parts(messageId: Long): List<OutboxPart>
+
+    @Query("SELECT * FROM outbox_part")
+    suspend fun allParts(): List<OutboxPart>
 
     @Query("SELECT COUNT(*) FROM outbox_part WHERE messageId = :messageId AND sent = 1")
     suspend fun sentCount(messageId: Long): Int
