@@ -13,8 +13,23 @@
 
 ## مستندات
 
-- [معماری و مسیر داده](docs/ARCHITECTURE.md)
-- [تاریخچه نسخه‌ها](docs/CHANGELOG.md)
+فهرست کامل: [`docs/README.md`](docs/README.md)
+
+| سند | موضوع |
+|---|---|
+| [FEATURES](docs/FEATURES.md) | امکانات با وضعیت صادقانه (چه چیزی هست، چه چیزی نیست) |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | لایه‌ها و مسیر داده |
+| [SMS-ENGINE](docs/SMS-ENGINE.md) | GSM-7/UCS-2، تقسیم، UDH، دو تیک واقعی |
+| [UNDO-SEND](docs/UNDO-SEND.md) | صف پایدار و زمان پشیمانی |
+| [SEARCH](docs/SEARCH.md) | قاعدهٔ «کلمهٔ کامل» |
+| [POPUP](docs/POPUP.md) | پاپ‌آپ تمام‌صفحه و مجوزها |
+| [DATABASE](docs/DATABASE.md) | جداول، فیلدها، مهاجرت‌های Room |
+| [PERMISSIONS](docs/PERMISSIONS.md) | هر مجوز برای چه |
+| [BUILD](docs/BUILD.md) | ساخت، امضا، نسخه‌بندی |
+| [TESTING](docs/TESTING.md) | ۱۰۲ تست، چک‌لیست دستی |
+| [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | عیب‌یابی کاربر |
+| [CHANGELOG](docs/CHANGELOG.md) | تاریخچه نسخه‌ها |
+| [ROADMAP](docs/ROADMAP.md) | قدم‌های بعدی |
 
 ---
 
