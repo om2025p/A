@@ -37,15 +37,20 @@ class OutboxManager(
         body: String,
         subscriptionId: Int,
         respectDelay: Boolean = true,
-    ): String {
+        allowMultiple: Boolean = false,
+    ): EnqueueResult {
+        val decision = SendPolicy.evaluate(recipients, allowMultiple)
+        val targets = when (decision) {
+            is SendPolicy.Decision.Rejected -> return EnqueueResult.Rejected(decision.reason)
+            is SendPolicy.Decision.Allowed -> decision.recipients
+        }
+        if (body.isBlank()) return EnqueueResult.Rejected("متن پیام خالی است")
+
         val delaySeconds = if (respectDelay) settings.undoDelayOnce() else 0
         val batchId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val segments = GsmUtils.analyze(body)
 
-        val targets = recipients.map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinctBy { PhoneNumbers.canonical(it) }
         targets.forEach { address ->
             val id = dao.insertMessage(
                 OutboxMessage(
@@ -71,7 +76,7 @@ class OutboxManager(
             dao.active().filter { it.batchId == batchId }.forEach { armAlarm(it) }
             UndoSendService.start(context)
         }
-        return batchId
+        return EnqueueResult.Success(batchId)
     }
 
     suspend fun cancelBatch(batchId: String) {

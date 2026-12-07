@@ -40,6 +40,7 @@ class ReplyReceiver : BroadcastReceiver() {
                     body = text,
                     subscriptionId = SimUtils.defaultSmsSubscriptionId(context),
                     respectDelay = false,
+                    allowMultiple = false,
                 )
                 locator.smsRepo.refresh()
             } catch (_: Throwable) {

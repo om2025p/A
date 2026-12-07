@@ -61,6 +61,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.data.model.OutboxState
 import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.outbox.EnqueueResult
 import ir.imana.messenger.sms.GsmUtils
 import ir.imana.messenger.util.PhoneNumbers
 import ir.imana.messenger.util.SimInfo
@@ -96,10 +97,16 @@ class ChatViewModel(
 
     private val locator = ServiceLocator.get(app)
 
+    // در یک گفتگوی موجود، فقط همان یک شماره مجاز است؛ گیرنده اضافی نادیده گرفته می‌شود.
     val allRecipients: List<String> =
-        (listOf(address) + extraRecipients)
+        (if (threadId > 0L) listOf(address) else listOf(address) + extraRecipients)
             .filter { it.isNotBlank() }
             .distinctBy { PhoneNumbers.canonical(it) }
+
+    private val allowMultiple = threadId <= 0L
+    private val multiConfirmed = MutableStateFlow(false)
+    val pendingConfirm = MutableStateFlow<String?>(null)
+    val error = MutableStateFlow<String?>(null)
 
     val messages: StateFlow<List<Message>> =
         locator.smsRepo.messagesFlow(threadId, address)
@@ -151,8 +158,39 @@ class ChatViewModel(
     fun send(text: String) {
         val body = text.trim()
         if (body.isEmpty()) return
+        if (allRecipients.size > 1 && !multiConfirmed.value) {
+            pendingConfirm.value = body
+            return
+        }
+        dispatch(body)
+    }
+
+    fun confirmMultiSend() {
+        val body = pendingConfirm.value ?: return
+        pendingConfirm.value = null
+        multiConfirmed.value = true
+        dispatch(body)
+    }
+
+    fun dismissMultiSend() {
+        pendingConfirm.value = null
+    }
+
+    fun clearError() {
+        error.value = null
+    }
+
+    private fun dispatch(body: String) {
         viewModelScope.launch {
-            locator.outbox.enqueue(allRecipients, body, subId.value)
+            val result = locator.outbox.enqueue(
+                recipients = allRecipients,
+                body = body,
+                subscriptionId = subId.value,
+                allowMultiple = allowMultiple && multiConfirmed.value,
+            )
+            if (result is EnqueueResult.Rejected) {
+                error.value = result.reason
+            }
         }
     }
 
@@ -164,8 +202,8 @@ class ChatViewModel(
         viewModelScope.launch {
             message.outboxId?.let { locator.db.outboxDao().delete(it) }
             if (message.id > 0) locator.smsRepo.deleteMessage(message.id)
-            locator.outbox.enqueue(allRecipients, message.body, subId.value)
         }
+        send(message.body)
     }
 
     fun delete(message: Message) {
@@ -201,6 +239,8 @@ fun ChatScreen(
     val pending by vm.pending.collectAsState()
     val name by vm.displayName.collectAsState()
     val selectedSub by vm.subId.collectAsState()
+    val pendingConfirm by vm.pendingConfirm.collectAsState()
+    val sendError by vm.error.collectAsState()
 
     var text by remember { mutableStateOf(initialBody ?: "") }
     var sims by remember { mutableStateOf<List<SimInfo>>(emptyList()) }
@@ -235,7 +275,13 @@ fun ChatScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
-                        if (name != null) {
+                        if (vm.allRecipients.size > 1) {
+                            Text(
+                                "ارسال به " + PhoneNumbers.toPersianDigits(vm.allRecipients.size.toString()) + " نفر",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (name != null) {
                             Text(
                                 address,
                                 style = MaterialTheme.typography.labelSmall,
@@ -260,6 +306,24 @@ fun ChatScreen(
         },
         bottomBar = {
             Column(Modifier.imePadding()) {
+                sendError?.let { message ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { vm.clearError() }) { Text("بستن") }
+                        }
+                    }
+                }
                 pending?.let { p ->
                     PendingBar(pending = p, onCancel = { vm.cancel(p.batchId) })
                 }
@@ -299,6 +363,37 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    pendingConfirm?.let { body ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissMultiSend() },
+            title = { Text("تأیید ارسال به چند نفر") },
+            text = {
+                Column {
+                    Text("این پیام به ${PhoneNumbers.toPersianDigits(vm.allRecipients.size.toString())} شماره ارسال می‌شود:")
+                    Spacer(Modifier.size(6.dp))
+                    vm.allRecipients.forEach { recipient ->
+                        Text(
+                            "• " + PhoneNumbers.toPersianDigits(recipient),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.confirmMultiSend() }) { Text("ارسال به همه") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.dismissMultiSend() }) { Text("انصراف") }
+            },
+        )
     }
 
     if (simDialog) {
