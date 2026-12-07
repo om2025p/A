@@ -75,6 +75,22 @@ QUEUED ──claim──► SENDING ──► SENT ──► DELIVERED
 - `visibleFlow()` همه پیام‌های ذخیره‌نشده در دفترچه را نشان می‌دهد تا پیام ارسال‌شده
   ناپدید نشود.
 
+## شروع سریع برنامه
+
+```
+باز شدن برنامه
+   ↓
+Room: conversation_cache.allOnce()      ← ~۲۰ms، لیست قبلی
+   ↓ emit
+UI فهرست گفتگوها (کامل با اسم)
+   ↓ در پس‌زمینه
+scanConversations()  ← خواندن دفترچه پیامک (تا ۳۰۰۰ پیام)
+   ↓
+به‌روزرسانی لیست + نوشتن در cache
+```
+
+کش مخاطبین هم در `ServiceLocator.init` گرم می‌شود تا نام‌ها از اولین قاب درست باشند.
+
 ## جستجو
 
 ```
@@ -103,6 +119,7 @@ ChatScreen: scrollToItem(index) + چشمک زرد سه‌باره
 |---|---|
 | ۱→۲ | ستون `scheduled` و `scheduledAt` در outbox |
 | ۲→۳ | ستون `sentAt` و `deliveredAt` در outbox_part |
+| ۳→۴ | جدول `conversation_cache` برای نمایش فوری فهرست گفتگوها |
 
 ## پنجره پیام‌ها
 

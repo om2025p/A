@@ -145,3 +145,15 @@ interface BlockedDao {
     @Query("DELETE FROM blocked_number WHERE number = :number")
     suspend fun delete(number: String)
 }
+
+@Dao
+interface ConversationCacheDao {
+    @Query("SELECT * FROM conversation_cache ORDER BY pinned DESC, date DESC")
+    suspend fun allOnce(): List<ConversationCacheEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rows: List<ConversationCacheEntity>)
+
+    @Query("DELETE FROM conversation_cache")
+    suspend fun clear()
+}

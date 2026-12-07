@@ -10,6 +10,7 @@ import ir.imana.messenger.sms.SmsSender
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 object ServiceLocator {
 
@@ -21,15 +22,22 @@ object ServiceLocator {
     val settings: SettingsRepository by lazy { SettingsRepository(appContext) }
     val contacts: ContactsRepository by lazy { ContactsRepository(appContext) }
     val smsRepo: SmsRepository by lazy {
-        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao())
+        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.conversationCacheDao())
     }
     val sender: SmsSender by lazy { SmsSender(appContext) }
     val outbox: OutboxManager by lazy {
         OutboxManager(appContext, db, settings, sender, smsRepo, appScope)
     }
 
+    private var warmedUp = false
+
     fun init(context: Context) {
         appContext = context.applicationContext
+        if (!warmedUp) {
+            warmedUp = true
+            appScope.launch { contacts.ensureCache() }
+            appScope.launch { smsRepo.refresh() }
+        }
     }
 
     fun get(context: Context): ServiceLocator {

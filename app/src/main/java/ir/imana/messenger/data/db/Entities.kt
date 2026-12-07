@@ -59,3 +59,17 @@ data class BlockedNumber(
     @PrimaryKey val number: String,
     val createdAt: Long = System.currentTimeMillis(),
 )
+
+@Entity(tableName = "conversation_cache")
+data class ConversationCacheEntity(
+    @PrimaryKey val threadId: Long,
+    val address: String,
+    val displayName: String?,
+    val snippet: String,
+    val date: Long,
+    val unreadCount: Int,
+    val pinned: Boolean,
+    val archived: Boolean,
+    val blocked: Boolean,
+    val messageCount: Int,
+)

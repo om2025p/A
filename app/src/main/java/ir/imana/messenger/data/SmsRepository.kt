@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
 import ir.imana.messenger.data.db.BlockedDao
+import ir.imana.messenger.data.db.ConversationCacheDao
+import ir.imana.messenger.data.db.ConversationCacheEntity
 import ir.imana.messenger.data.db.OutboxDao
 import ir.imana.messenger.data.db.OutboxMessage
 import ir.imana.messenger.data.db.ThreadFlagDao
@@ -19,6 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
 class SmsRepository(
@@ -27,6 +31,7 @@ class SmsRepository(
     private val outboxDao: OutboxDao,
     private val threadFlagDao: ThreadFlagDao,
     private val blockedDao: BlockedDao,
+    private val conversationCacheDao: ConversationCacheDao,
 ) {
 
     private val resolver = context.contentResolver
@@ -65,7 +70,19 @@ class SmsRepository(
         var count: Int,
     )
 
-    fun conversationsFlow(): Flow<List<Conversation>> = combine(
+    fun conversationsFlow(): Flow<List<Conversation>> = flow {
+        val cached = withContext(io) {
+            try {
+                conversationCacheDao.allOnce().map { it.toConversation() }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+        if (cached.isNotEmpty()) emit(cached)
+        emitAll(scanConversations())
+    }
+
+    private fun scanConversations(): Flow<List<Conversation>> = combine(
         tick,
         threadFlagDao.all(),
         blockedDao.all(),
@@ -179,6 +196,11 @@ class SmsRepository(
             result.sortWith(
                 compareByDescending<Conversation> { it.pinned }.thenByDescending { it.date }
             )
+            try {
+                conversationCacheDao.clear()
+                conversationCacheDao.insertAll(result.map { it.toCacheEntity() })
+            } catch (_: Throwable) {
+            }
             result
         }
     }
@@ -452,3 +474,29 @@ class SmsRepository(
         return blockedDao.allOnce().any { PhoneNumbers.sameNumber(it.number, canonical) }
     }
 }
+
+private fun ConversationCacheEntity.toConversation() = Conversation(
+    threadId = threadId,
+    address = address,
+    displayName = displayName,
+    snippet = snippet,
+    date = date,
+    unreadCount = unreadCount,
+    pinned = pinned,
+    archived = archived,
+    blocked = blocked,
+    messageCount = messageCount,
+)
+
+private fun Conversation.toCacheEntity() = ConversationCacheEntity(
+    threadId = threadId,
+    address = address,
+    displayName = displayName,
+    snippet = snippet,
+    date = date,
+    unreadCount = unreadCount,
+    pinned = pinned,
+    archived = archived,
+    blocked = blocked,
+    messageCount = messageCount,
+)
