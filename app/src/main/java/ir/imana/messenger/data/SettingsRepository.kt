@@ -74,4 +74,21 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDefaultSubscription(id: Int) {
         context.dataStore.edit { it[Keys.defaultSubId] = id }
     }
+
+    private fun draftKey(address: String) = stringPreferencesKey("draft_" + address)
+
+    /** پیش‌نویس هر گفتگو جدا نگه داشته می‌شود تا بین مکالمه‌ها جابه‌جا نشود. */
+    fun draft(address: String): Flow<String> =
+        context.dataStore.data.map { it[draftKey(address)] ?: "" }
+
+    suspend fun saveDraft(address: String, text: String) {
+        context.dataStore.edit { prefs ->
+            if (text.isEmpty()) prefs.remove(draftKey(address))
+            else prefs[draftKey(address)] = text
+        }
+    }
+
+    suspend fun clearDraft(address: String) {
+        context.dataStore.edit { it.remove(draftKey(address)) }
+    }
 }

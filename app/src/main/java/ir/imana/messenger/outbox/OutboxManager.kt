@@ -38,8 +38,10 @@ class OutboxManager(
         subscriptionId: Int,
         respectDelay: Boolean = true,
         allowMultiple: Boolean = false,
+        session: ChatSession? = null,
     ): EnqueueResult {
-        val decision = SendPolicy.evaluate(recipients, allowMultiple)
+        val decision = session?.validate(recipients)
+            ?: SendPolicy.evaluate(recipients, allowMultiple)
         val targets = when (decision) {
             is SendPolicy.Decision.Rejected -> return EnqueueResult.Rejected(decision.reason)
             is SendPolicy.Decision.Allowed -> decision.recipients

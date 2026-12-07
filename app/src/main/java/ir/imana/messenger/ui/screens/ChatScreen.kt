@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Send
@@ -61,6 +62,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.data.model.OutboxState
 import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.outbox.ChatSession
 import ir.imana.messenger.outbox.EnqueueResult
 import ir.imana.messenger.sms.GsmUtils
 import ir.imana.messenger.util.PhoneNumbers
@@ -74,6 +76,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -97,11 +101,18 @@ class ChatViewModel(
 
     private val locator = ServiceLocator.get(app)
 
-    // در یک گفتگوی موجود، فقط همان یک شماره مجاز است؛ گیرنده اضافی نادیده گرفته می‌شود.
-    val allRecipients: List<String> =
-        (if (threadId > 0L) listOf(address) else listOf(address) + extraRecipients)
-            .filter { it.isNotBlank() }
-            .distinctBy { PhoneNumbers.canonical(it) }
+    /**
+     * محیط ایزوله: نشست این گفتگو فقط همین گیرنده‌ها را می‌شناسد.
+     * اگر آدرس معتبر نباشد، نشست ساخته نمی‌شود و ارسال کاملاً بسته است.
+     */
+    val session: ChatSession? =
+        if (threadId > 0L) ChatSession.single(threadId, address)
+        else ChatSession.group(0L, listOf(address) + extraRecipients)
+
+    val allRecipients: List<String> = session?.recipients ?: emptyList()
+
+    val isLocked: Boolean = session?.isSingle == true
+    val isBlocked: Boolean = session == null
 
     private val allowMultiple = threadId <= 0L
     private val multiConfirmed = MutableStateFlow(false)
@@ -147,15 +158,37 @@ class ChatViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val _text = MutableStateFlow("")
+    val text: StateFlow<String> = _text
+    private var draftJob: Job? = null
+
     init {
         Notifications.cancelForThread(app, threadId, address)
+        viewModelScope.launch {
+            val saved = locator.settings.draft(address).first()
+            if (_text.value.isEmpty() && saved.isNotEmpty()) _text.value = saved
+        }
+        if (isBlocked) error.value = "این گفتگو قابل ارسال نیست؛ گیرنده معتبر نیست"
         viewModelScope.launch { _displayName.value = locator.contacts.nameFor(address) }
         if (threadId > 0) {
             viewModelScope.launch { locator.smsRepo.markThreadRead(threadId) }
         }
     }
 
+    fun onTextChange(value: String) {
+        _text.value = value
+        draftJob?.cancel()
+        draftJob = viewModelScope.launch {
+            delay(350)
+            locator.settings.saveDraft(address, value)
+        }
+    }
+
     fun send(text: String) {
+        if (isBlocked) {
+            error.value = "این گفتگو قابل ارسال نیست؛ گیرنده معتبر نیست"
+            return
+        }
         val body = text.trim()
         if (body.isEmpty()) return
         if (allRecipients.size > 1 && !multiConfirmed.value) {
@@ -187,9 +220,14 @@ class ChatViewModel(
                 body = body,
                 subscriptionId = subId.value,
                 allowMultiple = allowMultiple && multiConfirmed.value,
+                session = session,
             )
-            if (result is EnqueueResult.Rejected) {
-                error.value = result.reason
+            when (result) {
+                is EnqueueResult.Rejected -> error.value = result.reason
+                is EnqueueResult.Success -> {
+                    _text.value = ""
+                    locator.settings.clearDraft(address)
+                }
             }
         }
     }
@@ -242,12 +280,17 @@ fun ChatScreen(
     val pendingConfirm by vm.pendingConfirm.collectAsState()
     val sendError by vm.error.collectAsState()
 
-    var text by remember { mutableStateOf(initialBody ?: "") }
+    val text by vm.text.collectAsState()
     var sims by remember { mutableStateOf<List<SimInfo>>(emptyList()) }
     var simDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    LaunchedEffect(Unit) { sims = SimUtils.availableSims(context) }
+    LaunchedEffect(Unit) {
+        sims = SimUtils.availableSims(context)
+        if (!initialBody.isNullOrBlank() && vm.text.value.isEmpty()) {
+            vm.onTextChange(initialBody)
+        }
+    }
 
     val chatItems = remember(messages) {
         val flat = ArrayList<ChatItem>(messages.size + 8)
@@ -275,7 +318,22 @@ fun ChatScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
-                        if (vm.allRecipients.size > 1) {
+                        if (vm.isLocked) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(11.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    "محیط ایزوله",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else if (vm.allRecipients.size > 1) {
                             Text(
                                 "ارسال به " + PhoneNumbers.toPersianDigits(vm.allRecipients.size.toString()) + " نفر",
                                 style = MaterialTheme.typography.labelSmall,
@@ -329,12 +387,10 @@ fun ChatScreen(
                 }
                 Composer(
                     text = text,
-                    onTextChange = { text = it },
+                    onTextChange = { vm.onTextChange(it) },
                     segments = segments,
-                    onSend = {
-                        vm.send(text)
-                        text = ""
-                    },
+                    enabled = !vm.isBlocked,
+                    onSend = { vm.send(text) },
                 )
             }
         },
@@ -477,6 +533,7 @@ private fun Composer(
     text: String,
     onTextChange: (String) -> Unit,
     segments: GsmUtils.Segments,
+    enabled: Boolean,
     onSend: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
@@ -509,14 +566,15 @@ private fun Composer(
                     value = text,
                     onValueChange = onTextChange,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("پیام…") },
+                    enabled = enabled,
+                    placeholder = { Text(if (enabled) "پیام…" else "ارسال در این گفتگو بسته است") },
                     maxLines = 5,
                     shape = RoundedCornerShape(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 IconButton(
                     onClick = onSend,
-                    enabled = text.isNotBlank(),
+                    enabled = enabled && text.isNotBlank(),
                     modifier = Modifier
                         .size(48.dp)
                         .background(
