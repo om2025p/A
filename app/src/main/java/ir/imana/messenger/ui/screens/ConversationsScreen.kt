@@ -257,7 +257,7 @@ fun ConversationsScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                items(items, key = { it.threadId }) { conversation ->
+                items(items, key = { "${it.threadId}-${it.address}" }) { conversation ->
                     ConversationRow(
                         conversation = conversation,
                         onClick = { onOpenChat(conversation.threadId, conversation.address) },
