@@ -130,6 +130,9 @@ interface ThreadFlagDao {
     @Query("SELECT * FROM thread_flag WHERE threadId = :threadId")
     suspend fun forThread(threadId: Long): ThreadFlag?
 
+    @Query("SELECT * FROM thread_flag WHERE threadId = :threadId")
+    fun flowForThread(threadId: Long): Flow<ThreadFlag?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(flag: ThreadFlag)
 

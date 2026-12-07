@@ -53,6 +53,8 @@ data class ThreadFlag(
     val pinned: Boolean = false,
     val archived: Boolean = false,
     val muted: Boolean = false,
+    /** پاپ‌آپ تمام‌صفحه برای این مخاطب روشن است. */
+    val popup: Boolean = false,
 )
 
 @Entity(tableName = "blocked_number")

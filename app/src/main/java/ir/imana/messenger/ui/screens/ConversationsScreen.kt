@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,11 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Block
@@ -43,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -255,6 +261,8 @@ fun ConversationsScreen(
     val query by vm.query.collectAsState()
     val archived by vm.showArchived.collectAsState()
     var searchOpen by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val topScope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     val confirmTwice by vm.confirmTwice.collectAsState()
     val groupingMode by vm.groupingMode.collectAsState()
@@ -392,11 +400,23 @@ fun ConversationsScreen(
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNewMessage,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("پیام جدید") },
-            )
+            androidx.compose.foundation.layout.Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AnimatedVisibility(visible = listState.firstVisibleItemIndex > 3) {
+                    SmallFloatingActionButton(
+                        onClick = { topScope.launch { listState.animateScrollToItem(0) } },
+                    ) {
+                        Icon(Icons.Filled.ArrowUpward, contentDescription = "برگشت به بالا")
+                    }
+                }
+                ExtendedFloatingActionButton(
+                    onClick = onNewMessage,
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("پیام جدید") },
+                )
+            }
         },
     ) { padding ->
         if (items.isEmpty() && hits.isEmpty()) {
@@ -421,7 +441,8 @@ fun ConversationsScreen(
             }
         } else {
             LazyColumn(
-                Modifier
+                state = listState,
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
             ) {

@@ -19,6 +19,11 @@ class SettingsRepository(private val context: Context) {
     companion object {
         val UNDO_OPTIONS = listOf(0, 5, 10, 15, 30, 45, 60, 90, 120)
         const val DEFAULT_UNDO = 30
+
+        /** دکمه «دستی» با ۰- نمایان می‌شود؛ بستن خودکار ندارد. */
+        const val POPUP_MANUAL = 0
+        val POPUP_CLOSE_OPTIONS = listOf(10, 20, 30, 45, 60, POPUP_MANUAL)
+        const val DEFAULT_POPUP_CLOSE = 30
     }
 
     private object Keys {
@@ -33,6 +38,8 @@ class SettingsRepository(private val context: Context) {
         val confirmTwice = booleanPreferencesKey("confirm_twice")
         val groupingMode = stringPreferencesKey("grouping_mode")
         val expandedNodes = stringPreferencesKey("expanded_nodes")
+        val popupEnabled = booleanPreferencesKey("popup_enabled")
+        val popupClose = intPreferencesKey("popup_close_seconds")
     }
 
     val undoDelaySeconds: Flow<Int> =
@@ -58,6 +65,25 @@ class SettingsRepository(private val context: Context) {
 
     val expandedNodes: Flow<String> =
         context.dataStore.data.map { it[Keys.expandedNodes] ?: "" }
+
+    val popupEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.popupEnabled] ?: false }
+
+    val popupCloseSeconds: Flow<Int> =
+        context.dataStore.data.map { it[Keys.popupClose] ?: DEFAULT_POPUP_CLOSE }
+
+    suspend fun popupEnabledOnce(): Boolean = popupEnabled.first()
+
+    suspend fun popupCloseSecondsOnce(): Int = popupCloseSeconds.first()
+
+    suspend fun setPopupEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.popupEnabled] = enabled }
+    }
+
+    suspend fun setPopupCloseSeconds(seconds: Int) {
+        val value = if (seconds <= 0) POPUP_MANUAL else seconds.coerceIn(5, 300)
+        context.dataStore.edit { it[Keys.popupClose] = value }
+    }
 
     val smsTariff: Flow<Int> =
         context.dataStore.data.map { it[Keys.tariff] ?: 0 }

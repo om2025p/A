@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.Application
 import android.app.role.RoleManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,9 +17,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -166,6 +175,17 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val popupEnabled: StateFlow<Boolean> = locator.settings.popupEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val popupClose: StateFlow<Int> = locator.settings.popupCloseSeconds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.DEFAULT_POPUP_CLOSE)
+
+    fun canDrawOverlays(): Boolean = ir.imana.messenger.popup.PopupService.canOverlay(getApplication())
+
+    fun setPopupEnabled(enabled: Boolean) = viewModelScope.launch { locator.settings.setPopupEnabled(enabled) }
+    fun setPopupClose(seconds: Int) = viewModelScope.launch { locator.settings.setPopupCloseSeconds(seconds) }
+
     fun setUndoDelay(seconds: Int) = viewModelScope.launch { locator.settings.setUndoDelay(seconds) }
     fun setTheme(mode: String) = viewModelScope.launch { locator.settings.setTheme(mode) }
     fun setNotifications(enabled: Boolean) = viewModelScope.launch { locator.settings.setNotifications(enabled) }
@@ -177,6 +197,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         locator.db.blockedDao().delete(number)
         locator.smsRepo.refresh()
     }
+}
+
+private fun popupCloseLabel(seconds: Int): String = when {
+    seconds <= 0 -> "دستی"
+    seconds == 20 -> "۲۰ ثانیه"
+    seconds == 30 -> "۳۰ ثانیه"
+    seconds == 45 -> "۴۵ ثانیه"
+    seconds == 60 -> "۶۰ ثانیه"
+    else -> PhoneNumbers.toPersianDigits(seconds.toString()) + " ثانیه"
 }
 
 private fun delayLabel(seconds: Int): String = when (seconds) {
@@ -202,6 +231,17 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val lastSyncMillis by vm.lastSyncFlow.collectAsState()
     val providerTotal by vm.providerTotalFlow.collectAsState()
     val diagnostics by vm.diagnostics.collectAsState()
+    val popupEnabled by vm.popupEnabled.collectAsState()
+    val popupClose by vm.popupClose.collectAsState()
+    var overlayOk by remember { mutableStateOf(vm.canDrawOverlays()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) overlayOk = vm.canDrawOverlays()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var showDiagnostics by remember { mutableStateOf(false) }
     LaunchedEffect(showDiagnostics) {
         if (showDiagnostics) vm.loadDiagnostics()
@@ -603,6 +643,92 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         checked = notifications,
                         onCheckedChange = { vm.setNotifications(it) },
                     )
+                }
+            }
+
+            SettingCard(title = "پاپ‌آپ تمام‌صفحه") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "پیام مخاطبان انتخاب‌شده روی همه برنامه‌ها تمام‌صفحه نشان داده شود",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = popupEnabled,
+                        onCheckedChange = { vm.setPopupEnabled(it) },
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (overlayOk) "مجوز نمایش روی برنامه‌های دیگر: داده شده"
+                        else "مجوز نمایش روی برنامه‌های دیگر: داده نشده",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (overlayOk) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:" + context.packageName),
+                                ),
+                            )
+                        }
+                        overlayOk = vm.canDrawOverlays()
+                    }) {
+                        Text(if (overlayOk) "تغییر" else "دادن مجوز")
+                    }
+                }
+
+                Text(
+                    "برای هر مخاطب جداگانه: داخل گفتگو منوی ⋮ ← «پاپ‌آپ تمام‌صفحه»",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    "بستن خودکار پاپ‌آپ",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SettingsRepository.POPUP_CLOSE_OPTIONS.forEach { seconds ->
+                        FilterChip(
+                            selected = popupClose == seconds,
+                            onClick = { vm.setPopupClose(seconds) },
+                            label = { Text(popupCloseLabel(seconds)) },
+                        )
+                    }
+                }
+
+                if (!overlayOk) {
+                    Text(
+                        "بدون این مجوز، به‌جای پاپ‌آپ اعلان با دکمه «پاسخ» نمایش داده می‌شود.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                        )
+                    }
+                }) {
+                    Text("مستثنی‌کردن از بهینه‌سازی باتری")
                 }
             }
 

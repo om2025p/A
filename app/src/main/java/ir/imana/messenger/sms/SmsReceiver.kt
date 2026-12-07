@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.popup.PopupRouter
 import ir.imana.messenger.util.Notifications
 import ir.imana.messenger.util.PhoneNumbers
 import kotlinx.coroutines.CoroutineScope
@@ -49,9 +50,17 @@ class SmsReceiver : BroadcastReceiver() {
                     val date = System.currentTimeMillis()
                     locator.smsRepo.insertIncoming(address, body, date, subscriptionId)
 
-                    if (notificationsEnabled) {
-                        val name = locator.contacts.nameFor(address)
-                        val threadId = PhoneNumbers.threadIdFor(context, address) ?: 0L
+                    val name = locator.contacts.nameFor(address)
+                    val threadId = PhoneNumbers.threadIdFor(context, address) ?: 0L
+                    val popupShown = PopupRouter.handleIncoming(
+                        context = context,
+                        address = address,
+                        name = name,
+                        body = body,
+                        threadId = threadId,
+                        subscriptionId = subscriptionId,
+                    )
+                    if (notificationsEnabled && !popupShown) {
                         Notifications.showIncoming(context, address, name, body, threadId)
                     }
                 }

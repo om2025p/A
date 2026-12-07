@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ContactNameEntity::class,
         StoredMessage::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class ImanaDatabase : RoomDatabase() {
@@ -94,6 +94,12 @@ abstract class ImanaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `thread_flag` ADD COLUMN `popup` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: ImanaDatabase? = null
 
@@ -103,7 +109,7 @@ abstract class ImanaDatabase : RoomDatabase() {
                     context.applicationContext,
                     ImanaDatabase::class.java,
                     "imana.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
             }
     }
 }

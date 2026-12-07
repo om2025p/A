@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
@@ -43,6 +45,8 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -82,6 +86,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.data.model.OutboxState
+import ir.imana.messenger.data.db.ThreadFlag
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.outbox.ChatSession
 import ir.imana.messenger.outbox.EnqueueResult
@@ -101,6 +106,7 @@ import java.util.Calendar
 import java.util.TimeZone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -143,6 +149,31 @@ class ChatViewModel(
         if (threadId > 0L) threadId else (PhoneNumbers.threadIdFor(app, address) ?: 0L)
 
     val loaded = MutableStateFlow(false)
+
+    val popupGlobal: StateFlow<Boolean> = locator.settings.popupEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val popupForContact: StateFlow<Boolean> = locator.db.threadFlagDao()
+        .flowForThread(effectiveThreadId)
+        .map { it?.popup == true }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setPopupForContact(enabled: Boolean) {
+        if (effectiveThreadId <= 0L) return
+        viewModelScope.launch {
+            val dao = locator.db.threadFlagDao()
+            val current = dao.forThread(effectiveThreadId)
+            dao.upsert(
+                ThreadFlag(
+                    threadId = effectiveThreadId,
+                    pinned = current?.pinned ?: false,
+                    archived = current?.archived ?: false,
+                    muted = current?.muted ?: false,
+                    popup = enabled,
+                ),
+            )
+        }
+    }
 
     val confirmTwice: StateFlow<Boolean> = locator.settings.confirmTwiceEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -368,6 +399,9 @@ fun ChatScreen(
     val newestId = (chatItems.firstOrNull() as? ChatItem.Msg)?.message?.id
     var highlightId by remember { mutableStateOf(0L) }
     var searchOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val popupGlobal by vm.popupGlobal.collectAsState()
+    val popupContact by vm.popupForContact.collectAsState()
     val jumpScope = rememberCoroutineScope()
 
     fun jumpTo(id: Long) {
@@ -445,6 +479,40 @@ fun ChatScreen(
                             Icon(Icons.Filled.SimCard, contentDescription = "انتخاب سیم‌کارت")
                         }
                     }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "بیشتر")
+                        }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("پاپ‌آپ تمام‌صفحه")
+                                        Text(
+                                            if (!popupGlobal) "ابتدا در تنظیمات روشن کن"
+                                            else if (popupContact) "برای این مخاطب: روشن"
+                                            else "برای این مخاطب: خاموش",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                trailingIcon = {
+                                    Switch(
+                                        checked = popupContact,
+                                        onCheckedChange = null,
+                                    )
+                                },
+                                enabled = popupGlobal,
+                                onClick = {
+                                    vm.setPopupForContact(!popupContact)
+                                },
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -492,6 +560,19 @@ fun ChatScreen(
                         }
                     },
                 )
+            }
+        },
+        floatingActionButton = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = listState.firstVisibleItemIndex > 4,
+            ) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        jumpScope.launch { listState.animateScrollToItem(0) }
+                    },
+                ) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "آخرین پیام")
+                }
             }
         },
     ) { padding ->
