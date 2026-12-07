@@ -64,6 +64,7 @@ import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.sms.GsmUtils
 import ir.imana.messenger.util.PhoneNumbers
 import ir.imana.messenger.util.SimInfo
+import ir.imana.messenger.util.Notifications
 import ir.imana.messenger.util.SimUtils
 import ir.imana.messenger.util.TimeFormat
 import kotlinx.coroutines.delay
@@ -140,6 +141,7 @@ class ChatViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
+        Notifications.cancelForThread(app, threadId, address)
         viewModelScope.launch { _displayName.value = locator.contacts.nameFor(address) }
         if (threadId > 0) {
             viewModelScope.launch { locator.smsRepo.markThreadRead(threadId) }

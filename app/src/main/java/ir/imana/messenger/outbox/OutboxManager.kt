@@ -32,8 +32,13 @@ class OutboxManager(
 
     private val dao = db.outboxDao()
 
-    suspend fun enqueue(recipients: List<String>, body: String, subscriptionId: Int): String {
-        val delaySeconds = settings.undoDelayOnce()
+    suspend fun enqueue(
+        recipients: List<String>,
+        body: String,
+        subscriptionId: Int,
+        respectDelay: Boolean = true,
+    ): String {
+        val delaySeconds = if (respectDelay) settings.undoDelayOnce() else 0
         val batchId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val segments = GsmUtils.analyze(body)

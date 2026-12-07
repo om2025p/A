@@ -101,6 +101,8 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".sms.ReplyReceiver" android:exported="false" />
+
         <receiver android:name=".outbox.SendAlarmReceiver" android:exported="false" />
 
         <receiver android:name=".outbox.CancelSendReceiver" android:exported="false" />

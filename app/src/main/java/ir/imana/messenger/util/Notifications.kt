@@ -9,8 +9,10 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import ir.imana.messenger.MainActivity
 import ir.imana.messenger.R
+import ir.imana.messenger.sms.ReplyReceiver
 
 object Notifications {
 
@@ -46,41 +48,98 @@ object Notifications {
         }
     }
 
+    fun notificationIdFor(threadId: Long, address: String): Int =
+        if (threadId > 0) (threadId % 100000).toInt() * 31 + 7
+        else address.hashCode() and 0x7FFFFFFF
+
+    private fun contentIntent(
+        context: Context,
+        address: String,
+        threadId: Long,
+        requestCode: Int,
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_THREAD_ID, threadId)
+            putExtra(MainActivity.EXTRA_ADDRESS, address)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun replyAction(
+        context: Context,
+        address: String,
+        threadId: Long,
+        notificationId: Int,
+    ): NotificationCompat.Action {
+        val remoteInput = RemoteInput.Builder(ReplyReceiver.KEY_REPLY)
+            .setLabel("پاسخ سریع…")
+            .build()
+
+        val intent = Intent(context, ReplyReceiver::class.java).apply {
+            putExtra(ReplyReceiver.EXTRA_ADDRESS, address)
+            putExtra(ReplyReceiver.EXTRA_THREAD_ID, threadId)
+            putExtra(ReplyReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        var flags = PendingIntent.FLAG_UPDATE_CURRENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            flags = flags or PendingIntent.FLAG_MUTABLE
+        }
+        val pendingIntent = PendingIntent.getBroadcast(context, notificationId, intent, flags)
+
+        return NotificationCompat.Action.Builder(
+            R.drawable.ic_stat_sms,
+            "پاسخ",
+            pendingIntent,
+        )
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(true)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .build()
+    }
+
     fun incoming(
         context: Context,
         address: String,
         name: String?,
         body: String,
         threadId: Long,
+        notificationId: Int = notificationIdFor(threadId, address),
     ): Notification {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(MainActivity.EXTRA_THREAD_ID, threadId)
-            putExtra(MainActivity.EXTRA_ADDRESS, address)
-        }
-        val pi = PendingIntent.getActivity(
-            context,
-            threadId.toInt(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+        val builder = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_sms)
             .setContentTitle(name ?: address)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
-            .setContentIntent(pi)
+            .setContentIntent(contentIntent(context, address, threadId, notificationId))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .build()
+            .addAction(replyAction(context, address, threadId, notificationId))
+
+        if (name != null) {
+            builder.setSubText(PhoneNumbers.toPersianDigits(address))
+        }
+        return builder.build()
     }
 
     fun showIncoming(context: Context, address: String, name: String?, body: String, threadId: Long) {
+        val id = notificationIdFor(threadId, address)
         try {
-            val nm = NotificationManagerCompat.from(context)
-            nm.notify(threadId.toInt() * 31 + 7, incoming(context, address, name, body, threadId))
+            NotificationManagerCompat.from(context).notify(id, incoming(context, address, name, body, threadId, id))
         } catch (_: SecurityException) {
+        }
+    }
+
+    fun cancelForThread(context: Context, threadId: Long, address: String) {
+        try {
+            NotificationManagerCompat.from(context).cancel(notificationIdFor(threadId, address))
+        } catch (_: Throwable) {
         }
     }
 

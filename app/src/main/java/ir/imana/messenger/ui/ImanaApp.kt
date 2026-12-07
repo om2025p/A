@@ -12,6 +12,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,20 +50,20 @@ private fun chatRoute(threadId: Long, address: String, body: String? = null, ext
 }
 
 @Composable
-fun ImanaApp(
-    initialThreadId: Long? = null,
-    initialAddress: String? = null,
-    initialBody: String? = null,
-) {
+fun ImanaApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
     val isTab = Tab.entries.any { it.route == currentRoute }
 
-    if (initialThreadId != null && initialAddress != null) {
-        androidx.compose.runtime.LaunchedEffect(Unit) {
-            navController.navigate(chatRoute(initialThreadId, initialAddress, initialBody))
+    val pendingTarget by NavigationBus.pending.collectAsState()
+
+    LaunchedEffect(pendingTarget) {
+        val target = pendingTarget ?: return@LaunchedEffect
+        NavigationBus.consume()
+        navController.navigate(chatRoute(target.threadId, target.address, target.body)) {
+            launchSingleTop = true
         }
     }
 

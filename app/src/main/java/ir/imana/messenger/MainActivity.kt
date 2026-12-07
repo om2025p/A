@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.ui.ImanaApp
+import ir.imana.messenger.ui.NavigationBus
+import ir.imana.messenger.util.Notifications
 import ir.imana.messenger.ui.theme.ImanaTheme
 import ir.imana.messenger.util.PhoneNumbers
 
@@ -39,16 +41,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestMissingPermissions()
 
-        var threadId = intent?.getLongExtra(EXTRA_THREAD_ID, -1L)?.takeIf { it > 0 }
-        var address = intent?.getStringExtra(EXTRA_ADDRESS)
-        var body = intent?.getStringExtra(EXTRA_BODY)
-
-        val parsed = parseSendTo(intent)
-        if (parsed != null) {
-            address = parsed.first
-            body = parsed.second
-            threadId = null
-        }
+        handleIntent(intent)
 
         setContent {
             val themeMode by ServiceLocator.settings.themeMode.collectAsState(initial = "system")
@@ -59,13 +52,33 @@ class MainActivity : ComponentActivity() {
             }
             ImanaTheme(darkTheme = dark) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    ImanaApp(
-                        initialThreadId = threadId,
-                        initialAddress = address,
-                        initialBody = body,
-                    )
+                    ImanaApp()
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(incoming: Intent?) {
+        if (incoming == null) return
+
+        val parsed = parseSendTo(incoming)
+        if (parsed != null) {
+            NavigationBus.openChat(0L, parsed.first, parsed.second)
+            return
+        }
+
+        val threadId = incoming.getLongExtra(EXTRA_THREAD_ID, -1L).takeIf { it > 0 } ?: 0L
+        val address = incoming.getStringExtra(EXTRA_ADDRESS).orEmpty()
+        val body = incoming.getStringExtra(EXTRA_BODY)
+        if (threadId > 0L || address.isNotBlank()) {
+            NavigationBus.openChat(threadId, address, body)
+            if (threadId > 0L) Notifications.cancelForThread(this, threadId, address)
         }
     }
 
