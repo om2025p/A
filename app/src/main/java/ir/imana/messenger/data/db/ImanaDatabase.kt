@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [OutboxMessage::class, OutboxPart::class, ThreadFlag::class, BlockedNumber::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class ImanaDatabase : RoomDatabase() {
@@ -24,6 +24,13 @@ abstract class ImanaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE outbox_part ADD COLUMN sentAt INTEGER")
+                db.execSQL("ALTER TABLE outbox_part ADD COLUMN deliveredAt INTEGER")
+            }
+        }
+
         @Volatile
         private var instance: ImanaDatabase? = null
 
@@ -33,7 +40,7 @@ abstract class ImanaDatabase : RoomDatabase() {
                     context.applicationContext,
                     ImanaDatabase::class.java,
                     "imana.db",
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

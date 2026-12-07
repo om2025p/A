@@ -29,6 +29,7 @@ class SettingsRepository(private val context: Context) {
         val vibrate = booleanPreferencesKey("vibrate_on_receive")
         val defaultSubId = intPreferencesKey("default_subscription_id")
         val lastSeenDefaultApp = booleanPreferencesKey("default_app_prompt_done")
+        val tariff = intPreferencesKey("sms_tariff_per_part")
     }
 
     val undoDelaySeconds: Flow<Int> =
@@ -45,6 +46,9 @@ class SettingsRepository(private val context: Context) {
 
     val vibrateEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.vibrate] ?: true }
+
+    val smsTariff: Flow<Int> =
+        context.dataStore.data.map { it[Keys.tariff] ?: 0 }
 
     val defaultSubscriptionId: Flow<Int> =
         context.dataStore.data.map { it[Keys.defaultSubId] ?: -1 }
@@ -69,6 +73,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setVibrate(enabled: Boolean) {
         context.dataStore.edit { it[Keys.vibrate] = enabled }
+    }
+
+    suspend fun setTariff(perPart: Int) {
+        context.dataStore.edit { it[Keys.tariff] = perPart.coerceIn(0, 100_000) }
     }
 
     suspend fun setDefaultSubscription(id: Int) {

@@ -64,3 +64,15 @@ data class Contact(
     val number: String,
     val normalized: String,
 )
+
+data class MessageHit(
+    val messageId: Long,
+    val threadId: Long,
+    val address: String,
+    val name: String?,
+    val body: String,
+    val date: Long,
+    val isIncoming: Boolean,
+) {
+    val title: String get() = name ?: address
+}

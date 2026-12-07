@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -78,6 +80,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val deliveryReports: StateFlow<Boolean> = locator.settings.deliveryReportsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val tariff: StateFlow<Int> = locator.settings.smsTariff
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -85,6 +90,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setTheme(mode: String) = viewModelScope.launch { locator.settings.setTheme(mode) }
     fun setNotifications(enabled: Boolean) = viewModelScope.launch { locator.settings.setNotifications(enabled) }
     fun setDeliveryReports(enabled: Boolean) = viewModelScope.launch { locator.settings.setDeliveryReports(enabled) }
+    fun setTariff(value: Int) = viewModelScope.launch { locator.settings.setTariff(value) }
 
     fun unblock(number: String) = viewModelScope.launch {
         locator.db.blockedDao().delete(number)
@@ -106,6 +112,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val notifications by vm.notifications.collectAsState()
     val deliveryReports by vm.deliveryReports.collectAsState()
     val blocked by vm.blocked.collectAsState()
+    val tariff by vm.tariff.collectAsState()
+    var showTariffDialog by remember { mutableStateOf(false) }
+    var tariffInput by remember { mutableStateOf("") }
 
     var permissionTick by remember { mutableIntStateOf(0) }
     var showDelayDialog by remember { mutableStateOf(false) }
@@ -231,6 +240,24 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 Button(onClick = { showDelayDialog = true }) { Text("تغییر زمان") }
             }
 
+            SettingCard(title = "تعرفه پیامک") {
+                Text(
+                    if (tariff > 0) {
+                        "هر قطعه پیامک " + PhoneNumbers.toPersianDigits(tariff.toString()) +
+                            " تومان؛ هزینه تقریبی پیام‌ها محاسبه می‌شود."
+                    } else {
+                        "اگر تعرفه را وارد کنی، هزینه تقریبی هر پیام قبل و بعد از ارسال نمایش داده می‌شود."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(4.dp))
+                Button(onClick = {
+                    tariffInput = if (tariff > 0) tariff.toString() else ""
+                    showTariffDialog = true
+                }) { Text("تنظیم تعرفه") }
+            }
+
             SettingCard(title = "گزارش تحویل") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -319,6 +346,37 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
 
             Spacer(Modifier.width(16.dp))
         }
+    }
+
+    if (showTariffDialog) {
+        AlertDialog(
+            onDismissRequest = { showTariffDialog = false },
+            title = { Text("تعرفه هر قطعه پیامک") },
+            text = {
+                Column {
+                    Text(
+                        "مبلغ هر قطعه پیامک را به تومان وارد کن (۰ = غیرفعال).",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = tariffInput,
+                        onValueChange = { input -> tariffInput = input.filter { it.isDigit() }.take(6) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.setTariff(tariffInput.toIntOrNull() ?: 0)
+                    showTariffDialog = false
+                }) { Text("ذخیره") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTariffDialog = false }) { Text("انصراف") }
+            },
+        )
     }
 
     if (showDelayDialog) {

@@ -42,6 +42,8 @@ data class OutboxPart(
     val sent: Boolean = false,
     val delivered: Boolean = false,
     val errorCode: Int? = null,
+    val sentAt: Long? = null,
+    val deliveredAt: Long? = null,
 )
 
 @Entity(tableName = "thread_flag")

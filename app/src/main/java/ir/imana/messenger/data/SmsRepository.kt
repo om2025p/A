@@ -12,6 +12,7 @@ import ir.imana.messenger.data.db.OutboxMessage
 import ir.imana.messenger.data.db.ThreadFlagDao
 import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.data.model.Message
+import ir.imana.messenger.data.model.MessageHit
 import ir.imana.messenger.data.model.OutboxState
 import ir.imana.messenger.util.PhoneNumbers
 import kotlinx.coroutines.Dispatchers
@@ -302,6 +303,46 @@ class SmsRepository(
         list.sortBy { it.date }
         return list
     }
+
+    suspend fun searchMessages(query: String, limit: Int = 120): List<MessageHit> =
+        withContext(io) {
+            val q = query.trim()
+            if (q.length < 2) return@withContext emptyList()
+            val out = ArrayList<MessageHit>()
+            try {
+                resolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    arrayOf(
+                        Telephony.Sms._ID,
+                        Telephony.Sms.THREAD_ID,
+                        Telephony.Sms.ADDRESS,
+                        Telephony.Sms.BODY,
+                        Telephony.Sms.DATE,
+                        Telephony.Sms.TYPE,
+                    ),
+                    Telephony.Sms.BODY + " LIKE ?",
+                    arrayOf("%" + q + "%"),
+                    Telephony.Sms.DATE + " DESC",
+                )?.use { c ->
+                    while (c.moveToNext() && out.size < limit) {
+                        val address = c.getString(2) ?: ""
+                        out.add(
+                            MessageHit(
+                                messageId = c.getLong(0),
+                                threadId = c.getLong(1),
+                                address = address,
+                                name = contacts.nameFor(address),
+                                body = c.getString(3) ?: "",
+                                date = c.getLong(4),
+                                isIncoming = c.getInt(5) == Telephony.Sms.MESSAGE_TYPE_INBOX,
+                            )
+                        )
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+            out
+        }
 
     suspend fun markThreadRead(threadId: Long) = withContext(io) {
         try {

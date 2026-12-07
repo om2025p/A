@@ -75,6 +75,35 @@ QUEUED ──claim──► SENDING ──► SENT ──► DELIVERED
 - `visibleFlow()` همه پیام‌های ذخیره‌نشده در دفترچه را نشان می‌دهد تا پیام ارسال‌شده
   ناپدید نشود.
 
+## جستجو
+
+```
+متن جستجو (فهرست گفتگوها)
+   ↓ debounce ۲۵۰ms
+SmsRepository.searchMessages(q)   ← SELECT ... WHERE body LIKE %q% ORDER BY date DESC LIMIT 120
+   ↓
+MessageHit (شماره، نام، متن، تاریخ، threadId)
+   ↓ نمایش با هایلایت (SearchHighlight.matchRanges)
+کلیک روی نتیجه
+   ↓ chatRoute(threadId, address, target = messageId)
+ChatScreen: scrollToItem(index) + چشمک زرد سه‌باره
+```
+
+هایلایت با `matchRanges` (خالص و تست‌پذیر) ساخته می‌شود؛ رنگ پس‌زمینه در لایه UI
+اعمال می‌شود تا منطق جستجو به Compose وابسته نباشد.
+
+## تعرفه و هزینه
+
+`SettingsRepository.smsTariff` (تومان برای هر قطعه، پیش‌فرض ۰ = غیرفعال).
+هزینه تقریبی = تعداد قطعه × تعرفه؛ در کادر نوشتن و پنجره جزئیات نمایش داده می‌شود.
+
+## مهاجرت‌های دیتابیس
+
+| نسخه | تغییر |
+|---|---|
+| ۱→۲ | ستون `scheduled` و `scheduledAt` در outbox |
+| ۲→۳ | ستون `sentAt` و `deliveredAt` در outbox_part |
+
 ## پنجره پیام‌ها
 
 هر گفتگو حداکثر ۱۵۰۰ پیام آخر را می‌خواند (`ORDER BY date DESC` سپس مرتب‌سازی
@@ -90,6 +119,7 @@ QUEUED ──claim──► SENDING ──► SENT ──► DELIVERED
 | `SchedulePolicyTest` | ۵ | زمان‌بندی |
 | `ChatItemsTest` | ۶ | ترتیب نمایش |
 | `MessageStatsTest` | ۵ | آمار پیام |
+| `SearchHighlightTest` | ۴ | بازه‌های مطابقت و برش متن |
 
 اجرا:
 

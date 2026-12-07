@@ -75,11 +75,30 @@ interface OutboxDao {
     @Query("DELETE FROM outbox WHERE state = 'CANCELLED' AND createdAt < :before")
     suspend fun purgeCancelled(before: Long)
 
-    @Query("UPDATE outbox_part SET sent = :sent, errorCode = :code WHERE messageId = :messageId AND partIndex = :partIndex")
-    suspend fun markPartSent(messageId: Long, partIndex: Int, sent: Boolean, code: Int?)
+    @Query(
+        "UPDATE outbox_part SET sent = :sent, errorCode = :code, " +
+            "sentAt = CASE WHEN :sent = 1 THEN :now ELSE sentAt END " +
+            "WHERE messageId = :messageId AND partIndex = :partIndex"
+    )
+    suspend fun markPartSent(
+        messageId: Long,
+        partIndex: Int,
+        sent: Boolean,
+        code: Int?,
+        now: Long = System.currentTimeMillis(),
+    )
 
-    @Query("UPDATE outbox_part SET delivered = :delivered WHERE messageId = :messageId AND partIndex = :partIndex")
-    suspend fun markPartDelivered(messageId: Long, partIndex: Int, delivered: Boolean)
+    @Query(
+        "UPDATE outbox_part SET delivered = :delivered, " +
+            "deliveredAt = CASE WHEN :delivered = 1 THEN :now ELSE deliveredAt END " +
+            "WHERE messageId = :messageId AND partIndex = :partIndex"
+    )
+    suspend fun markPartDelivered(
+        messageId: Long,
+        partIndex: Int,
+        delivered: Boolean,
+        now: Long = System.currentTimeMillis(),
+    )
 
     @Query("SELECT * FROM outbox_part WHERE messageId = :messageId ORDER BY partIndex")
     suspend fun parts(messageId: Long): List<OutboxPart>

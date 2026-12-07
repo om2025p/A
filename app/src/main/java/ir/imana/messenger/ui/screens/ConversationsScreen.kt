@@ -5,6 +5,7 @@ import android.app.role.RoleManager
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.imana.messenger.data.db.BlockedNumber
 import ir.imana.messenger.data.db.ThreadFlag
 import ir.imana.messenger.data.model.Conversation
+import ir.imana.messenger.data.model.MessageHit
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.util.PhoneNumbers
 import ir.imana.messenger.util.SimUtils
@@ -74,6 +76,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -105,6 +111,21 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
                     c.address.contains(normalized, ignoreCase = true)
             }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val hits: StateFlow<List<MessageHit>> = query
+        .debounce(250)
+        .map { it.trim() }
+        .distinctUntilChanged()
+        .flatMapLatest { q: String ->
+            kotlinx.coroutines.flow.flow<List<MessageHit>> {
+                emit(
+                    if (q.length >= 2) locator.smsRepo.searchMessages(q)
+                    else emptyList<MessageHit>()
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         viewModelScope.launch { locator.contacts.ensureCache(force = true) }
@@ -159,11 +180,13 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 @Composable
 fun ConversationsScreen(
     onOpenChat: (Long, String) -> Unit,
+    onOpenMessage: (Long, String, Long) -> Unit,
     onNewMessage: () -> Unit,
     onOpenSettings: () -> Unit,
     vm: ConversationsViewModel = viewModel(),
 ) {
     val items by vm.conversations.collectAsState()
+    val hits by vm.hits.collectAsState()
     val query by vm.query.collectAsState()
     val archived by vm.showArchived.collectAsState()
     var searchOpen by remember { mutableStateOf(false) }
@@ -274,7 +297,7 @@ fun ConversationsScreen(
             )
         },
     ) { padding ->
-        if (items.isEmpty()) {
+        if (items.isEmpty() && hits.isEmpty()) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -300,6 +323,31 @@ fun ConversationsScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
+                if (query.isNotBlank() && hits.isNotEmpty()) {
+                    item(key = "hits-header") {
+                        Text(
+                            "پیام‌ها (" + PhoneNumbers.toPersianDigits(hits.size.toString()) + ")",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                    items(hits, key = { "hit-" + it.messageId }) { hit ->
+                        MessageHitRow(
+                            hit = hit,
+                            query = query,
+                            onClick = { onOpenMessage(hit.threadId, hit.address, hit.messageId) },
+                        )
+                    }
+                    item(key = "conv-header") {
+                        Text(
+                            "گفتگوها",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 items(items, key = { "${it.threadId}-${it.address}" }) { conversation ->
                     ConversationRow(
                         conversation = conversation,
@@ -333,6 +381,45 @@ fun ConversationsScreen(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessageHitRow(
+    hit: MessageHit,
+    query: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                hit.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                TimeFormat.conversationTime(hit.date),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.size(2.dp))
+        Text(
+            highlight(snippetAround(hit.body, query), query, Color(0xFFFFF176)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ConversationRow(
     conversation: Conversation,

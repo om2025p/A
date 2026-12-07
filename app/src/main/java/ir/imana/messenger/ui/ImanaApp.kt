@@ -39,14 +39,21 @@ enum class Tab(val route: String, val icon: ImageVector, val labelRes: Int) {
     Settings("settings", Icons.Filled.Settings, R.string.tab_settings),
 }
 
-private const val ROUTE_CHAT = "chat/{threadId}?address={address}&body={body}&extra={extra}"
+private const val ROUTE_CHAT =
+    "chat/{threadId}?address={address}&body={body}&extra={extra}&target={target}"
 private const val ROUTE_NEW = "new"
 
-private fun chatRoute(threadId: Long, address: String, body: String? = null, extra: List<String> = emptyList()): String {
+private fun chatRoute(
+    threadId: Long,
+    address: String,
+    body: String? = null,
+    extra: List<String> = emptyList(),
+    target: Long = 0L,
+): String {
     val encodedAddress = Uri.encode(address)
     val encodedBody = Uri.encode(body ?: "")
     val encodedExtra = Uri.encode(extra.joinToString(","))
-    return "chat/$threadId?address=$encodedAddress&body=$encodedBody&extra=$encodedExtra"
+    return "chat/$threadId?address=$encodedAddress&body=$encodedBody&extra=$encodedExtra&target=$target"
 }
 
 @Composable
@@ -99,6 +106,9 @@ fun ImanaApp() {
                     onOpenChat = { threadId, address ->
                         navController.navigate(chatRoute(threadId, address))
                     },
+                    onOpenMessage = { threadId, address, messageId ->
+                        navController.navigate(chatRoute(threadId, address, target = messageId))
+                    },
                     onNewMessage = { navController.navigate(ROUTE_NEW) },
                     onOpenSettings = { navController.navigate(Tab.Settings.route) },
                 )
@@ -129,6 +139,7 @@ fun ImanaApp() {
                     navArgument("address") { type = NavType.StringType; defaultValue = "" },
                     navArgument("body") { type = NavType.StringType; defaultValue = "" },
                     navArgument("extra") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("target") { type = NavType.LongType; defaultValue = 0L },
                 ),
             ) { entry ->
                 val threadId = entry.arguments?.getLong("threadId") ?: 0L
@@ -141,6 +152,7 @@ fun ImanaApp() {
                     address = address,
                     extraRecipients = extra,
                     initialBody = body,
+                    targetMessageId = entry.arguments?.getLong("target") ?: 0L,
                     onBack = { navController.popBackStack() },
                 )
             }

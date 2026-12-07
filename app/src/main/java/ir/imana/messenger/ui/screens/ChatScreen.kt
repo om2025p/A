@@ -2,7 +2,10 @@ package ir.imana.messenger.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +33,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.AlertDialog
@@ -62,6 +67,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -136,6 +143,9 @@ class ChatViewModel(
         if (threadId > 0L) threadId else (PhoneNumbers.threadIdFor(app, address) ?: 0L)
 
     val loaded = MutableStateFlow(false)
+
+    val tariff: StateFlow<Int> = locator.settings.smsTariff
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val messages: StateFlow<List<Message>> =
         locator.smsRepo.messagesFlow(effectiveThreadId, address)
@@ -313,6 +323,7 @@ fun ChatScreen(
     address: String,
     extraRecipients: List<String> = emptyList(),
     initialBody: String? = null,
+    targetMessageId: Long = 0L,
     onBack: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as Application
@@ -324,6 +335,7 @@ fun ChatScreen(
     )
 
     val messages by vm.messages.collectAsState()
+    val tariff by vm.tariff.collectAsState()
     val pending by vm.pending.collectAsState()
     val name by vm.displayName.collectAsState()
     val selectedSub by vm.subId.collectAsState()
@@ -349,8 +361,27 @@ fun ChatScreen(
     val chatItems = remember(messages) { buildChatItems(messages) { TimeFormat.dayLabel(it) } }
     val listState = rememberLazyListState()
     val newestId = (chatItems.firstOrNull() as? ChatItem.Msg)?.message?.id
+    var highlightId by remember { mutableStateOf(0L) }
+    var searchOpen by remember { mutableStateOf(false) }
+    val jumpScope = rememberCoroutineScope()
+
+    fun jumpTo(id: Long) {
+        val index = chatItems.indexOfFirst { it is ChatItem.Msg && it.message.id == id }
+        if (index < 0) return
+        jumpScope.launch {
+            listState.scrollToItem(index)
+            highlightId = id
+            delay(2_600)
+            highlightId = 0L
+        }
+    }
+
     LaunchedEffect(newestId) {
-        if (newestId != null) listState.animateScrollToItem(0)
+        if (newestId != null && targetMessageId == 0L) listState.animateScrollToItem(0)
+    }
+
+    LaunchedEffect(targetMessageId, chatItems.size) {
+        if (targetMessageId != 0L && chatItems.isNotEmpty()) jumpTo(targetMessageId)
     }
 
     val segments = remember(text) { GsmUtils.analyze(text) }
@@ -401,6 +432,9 @@ fun ChatScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { searchOpen = true }) {
+                        Icon(Icons.Filled.Search, contentDescription = "جستجو در این گفتگو")
+                    }
                     if (sims.size > 1) {
                         IconButton(onClick = { simDialog = true }) {
                             Icon(Icons.Filled.SimCard, contentDescription = "انتخاب سیم‌کارت")
@@ -433,6 +467,7 @@ fun ChatScreen(
                     PendingBar(pending = p, onCancel = { vm.cancel(p.batchId) })
                 }
                 Composer(
+                    tariff = tariff,
                     text = text,
                     onTextChange = { vm.onTextChange(it) },
                     segments = segments,
@@ -462,6 +497,7 @@ fun ChatScreen(
                     is ChatItem.Day -> DaySeparator(item.label)
                     is ChatItem.Msg -> MessageBubble(
                         message = item.message,
+                        highlight = item.message.id == highlightId,
                         onRetry = { vm.retry(item.message) },
                         onDelete = { vm.delete(item.message) },
                         onCancelSchedule = { vm.cancelScheduled(item.message) },
@@ -492,6 +528,17 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (searchOpen) {
+        ChatSearchDialog(
+            messages = messages,
+            onPick = { id ->
+                searchOpen = false
+                jumpTo(id)
+            },
+            onDismiss = { searchOpen = false },
+        )
     }
 
     if (showDatePicker) {
@@ -665,6 +712,7 @@ private fun PendingBar(pending: PendingUi, onCancel: () -> Unit) {
 
 @Composable
 private fun Composer(
+    tariff: Int = 0,
     text: String,
     onTextChange: (String) -> Unit,
     segments: GsmUtils.Segments,
@@ -684,6 +732,11 @@ private fun Composer(
                         append(" · ")
                         append(PhoneNumbers.toPersianDigits(segments.remainingInLastSegment.toString()))
                         append(" کاراکتر باقی")
+                        if (tariff > 0) {
+                            append(" · ≈ ")
+                            append(PhoneNumbers.toPersianDigits((tariff * segments.count).toString()))
+                            append(" تومان")
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (segments.isMultipart) MaterialTheme.colorScheme.error
@@ -739,17 +792,44 @@ private fun Composer(
 
 private const val HOLD_MENU_MS = 1_500L
 
+private fun shareText(context: android.content.Context, body: String) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_TEXT, body)
+    }
+    try {
+        context.startActivity(android.content.Intent.createChooser(intent, "اشتراک‌گذاری پیام"))
+    } catch (_: Throwable) {
+    }
+}
+
 @Composable
 private fun MessageBubble(
     message: Message,
+    highlight: Boolean,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
     onCancelSchedule: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
+    val blink = remember { Animatable(0f) }
+    LaunchedEffect(highlight) {
+        if (highlight) {
+            repeat(3) {
+                blink.animateTo(1f, tween(220))
+                blink.animateTo(0f, tween(220))
+            }
+        } else {
+            blink.snapTo(0f)
+        }
+    }
+    val baseColor = if (!message.isIncoming) MaterialTheme.colorScheme.primaryContainer
+    else MaterialTheme.colorScheme.surfaceVariant
+    val bubbleColor = lerp(baseColor, Color(0xFFFFF176), blink.value)
     val haptics = LocalHapticFeedback.current
     val holdScope = rememberCoroutineScope()
+    val context = LocalContext.current
     val outgoing = !message.isIncoming
     Row(
         Modifier.fillMaxWidth(),
@@ -763,14 +843,16 @@ private fun MessageBubble(
                     bottomStart = if (outgoing) 18.dp else 4.dp,
                     bottomEnd = if (outgoing) 4.dp else 18.dp,
                 ),
-                color = if (outgoing) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant,
+                color = bubbleColor,
                 modifier = Modifier
                     .widthIn(max = 300.dp)
                     .padding(
                         start = if (outgoing) 40.dp else 0.dp,
                         end = if (outgoing) 0.dp else 40.dp,
                     )
+                    .pointerInput(message.id) {
+                        detectTapGestures(onTap = { menu = true })
+                    }
                     .pointerInput(message.id, message.outboxId) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -846,6 +928,14 @@ private fun MessageBubble(
                         details = true
                     },
                 )
+                DropdownMenuItem(
+                    text = { Text("اشتراک‌گذاری") },
+                    leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        shareText(context, message.body)
+                    },
+                )
                 HorizontalDivider()
                 if (message.scheduled && message.outboxState == OutboxState.QUEUED) {
                     DropdownMenuItem(
@@ -880,7 +970,11 @@ private fun MessageBubble(
     }
 
     if (details) {
-        MessageDetailsDialog(message = message, onDismiss = { details = false })
+        MessageDetailsDialog(
+            message = message,
+            onDismiss = { details = false },
+            onResend = onRetry,
+        )
     }
 }
 
