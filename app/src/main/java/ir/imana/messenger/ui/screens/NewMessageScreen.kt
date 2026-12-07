@@ -126,7 +126,7 @@ fun NewMessageScreen(
                     Column {
                         Text("ارسال به این شماره", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            PhoneNumbers.toPersianDigits(number),
+                            PhoneNumbers.toEnglishDigits(number),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -136,7 +136,7 @@ fun NewMessageScreen(
 
             if (selected.isNotEmpty()) {
                 Text(
-                    "گیرندگان: " + selected.joinToString("، ") { PhoneNumbers.toPersianDigits(it) },
+                    "گیرندگان: " + selected.joinToString("، ") { PhoneNumbers.toEnglishDigits(it) },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -176,7 +176,7 @@ fun NewMessageScreen(
                             Column {
                                 Text(contact.name, style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    PhoneNumbers.toPersianDigits(contact.number),
+                                    PhoneNumbers.toEnglishDigits(contact.number),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

@@ -47,6 +47,10 @@ object PhoneNumbers {
     fun splitRecipients(raw: String): List<String> =
         raw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
 
+    /** ارقام فارسی/عربی را به ASCII تبدیل می‌کند (برای شماره تلفن). */
+    fun toEnglishDigits(input: String): String = normalizeDigits(input)
+
+    /** ارقام ASCII را برای نمایش به فارسی تبدیل می‌کند. */
     fun toPersianDigits(input: String): String {
         val sb = StringBuilder(input.length)
         for (ch in input) {

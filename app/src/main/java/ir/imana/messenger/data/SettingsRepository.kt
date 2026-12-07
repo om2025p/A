@@ -30,6 +30,7 @@ class SettingsRepository(private val context: Context) {
         val defaultSubId = intPreferencesKey("default_subscription_id")
         val lastSeenDefaultApp = booleanPreferencesKey("default_app_prompt_done")
         val tariff = intPreferencesKey("sms_tariff_per_part")
+        val confirmTwice = booleanPreferencesKey("confirm_twice")
     }
 
     val undoDelaySeconds: Flow<Int> =
@@ -46,6 +47,9 @@ class SettingsRepository(private val context: Context) {
 
     val vibrateEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.vibrate] ?: true }
+
+    val confirmTwiceEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.confirmTwice] ?: true }
 
     val smsTariff: Flow<Int> =
         context.dataStore.data.map { it[Keys.tariff] ?: 0 }
@@ -73,6 +77,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setVibrate(enabled: Boolean) {
         context.dataStore.edit { it[Keys.vibrate] = enabled }
+    }
+
+    suspend fun setConfirmTwice(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.confirmTwice] = enabled }
     }
 
     suspend fun setTariff(perPart: Int) {

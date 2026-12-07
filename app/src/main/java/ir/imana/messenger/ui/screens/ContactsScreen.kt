@@ -133,7 +133,7 @@ fun ContactsScreen(
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Text(
-                                    PhoneNumbers.toPersianDigits(contact.number),
+                                    PhoneNumbers.toEnglishDigits(contact.number),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

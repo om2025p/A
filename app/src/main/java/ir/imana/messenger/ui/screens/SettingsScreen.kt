@@ -80,6 +80,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val deliveryReports: StateFlow<Boolean> = locator.settings.deliveryReportsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val confirmTwice: StateFlow<Boolean> = locator.settings.confirmTwiceEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     val tariff: StateFlow<Int> = locator.settings.smsTariff
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -91,6 +94,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setNotifications(enabled: Boolean) = viewModelScope.launch { locator.settings.setNotifications(enabled) }
     fun setDeliveryReports(enabled: Boolean) = viewModelScope.launch { locator.settings.setDeliveryReports(enabled) }
     fun setTariff(value: Int) = viewModelScope.launch { locator.settings.setTariff(value) }
+    fun setConfirmTwice(enabled: Boolean) = viewModelScope.launch { locator.settings.setConfirmTwice(enabled) }
 
     fun unblock(number: String) = viewModelScope.launch {
         locator.db.blockedDao().delete(number)
@@ -113,6 +117,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val deliveryReports by vm.deliveryReports.collectAsState()
     val blocked by vm.blocked.collectAsState()
     val tariff by vm.tariff.collectAsState()
+    val confirmTwice by vm.confirmTwice.collectAsState()
     var showTariffDialog by remember { mutableStateOf(false) }
     var tariffInput by remember { mutableStateOf("") }
 
@@ -240,6 +245,20 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 Button(onClick = { showDelayDialog = true }) { Text("تغییر زمان") }
             }
 
+            SettingCard(title = "تأیید دو مرحله‌ای") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "برای حذف پیام، حذف گفتگو، مسدودسازی و ارسال مجدد دو بار تأیید گرفته شود",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = confirmTwice,
+                        onCheckedChange = { vm.setConfirmTwice(it) },
+                    )
+                }
+            }
+
             SettingCard(title = "تعرفه پیامک") {
                 Text(
                     if (tariff > 0) {
@@ -322,7 +341,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                PhoneNumbers.toPersianDigits(item.number),
+                                PhoneNumbers.toEnglishDigits(item.number),
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f),
                             )

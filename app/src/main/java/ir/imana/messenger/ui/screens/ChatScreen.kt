@@ -144,6 +144,9 @@ class ChatViewModel(
 
     val loaded = MutableStateFlow(false)
 
+    val confirmTwice: StateFlow<Boolean> = locator.settings.confirmTwiceEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     val tariff: StateFlow<Int> = locator.settings.smsTariff
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
@@ -336,6 +339,8 @@ fun ChatScreen(
 
     val messages by vm.messages.collectAsState()
     val tariff by vm.tariff.collectAsState()
+    val confirmTwice by vm.confirmTwice.collectAsState()
+    var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
     val pending by vm.pending.collectAsState()
     val name by vm.displayName.collectAsState()
     val selectedSub by vm.subId.collectAsState()
@@ -392,7 +397,7 @@ fun ChatScreen(
                 title = {
                     Column {
                         Text(
-                            name ?: address,
+                            name ?: PhoneNumbers.toEnglishDigits(address),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
@@ -473,7 +478,19 @@ fun ChatScreen(
                     segments = segments,
                     enabled = !vm.isBlocked,
                     onSchedule = { showDatePicker = true },
-                    onSend = { vm.send(text) },
+                    onSend = {
+                        if (segments.count > 5) {
+                            pendingAction = ConfirmAction(
+                                title = "ارسال پیام طولانی",
+                                text = "این متن " + segments.count + " قطعه پیامک است" +
+                                    (if (tariff > 0) " و حدود " + (tariff * segments.count) + " تومان هزینه دارد."
+                                    else "؛ هزینه‌اش چند برابر یک پیامک است."),
+                                confirmLabel = "ارسال",
+                            ) { vm.send(text) }
+                        } else {
+                            vm.send(text)
+                        }
+                    },
                 )
             }
         },
@@ -498,8 +515,21 @@ fun ChatScreen(
                     is ChatItem.Msg -> MessageBubble(
                         message = item.message,
                         highlight = item.message.id == highlightId,
-                        onRetry = { vm.retry(item.message) },
-                        onDelete = { vm.delete(item.message) },
+                        onRetry = {
+                            pendingAction = ConfirmAction(
+                                title = "ارسال مجدد",
+                                text = "این پیام دوباره برای «" + item.message.address +
+                                    "» ارسال می‌شود؛ ممکن است هزینه دوباره پرداخت شود.",
+                                confirmLabel = "ارسال مجدد",
+                            ) { vm.retry(item.message) }
+                        },
+                        onDelete = {
+                            pendingAction = ConfirmAction(
+                                title = "حذف پیام",
+                                text = "این پیام برای همیشه حذف می‌شود.",
+                                confirmLabel = "حذف قطعی",
+                            ) { vm.delete(item.message) }
+                        },
                         onCancelSchedule = { vm.cancelScheduled(item.message) },
                     )
                 }
@@ -528,6 +558,20 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    pendingAction?.let { action ->
+        ConfirmTwiceDialog(
+            title = action.title,
+            text = action.text,
+            confirmLabel = action.confirmLabel,
+            twoStep = confirmTwice,
+            onConfirm = {
+                pendingAction = null
+                action.action()
+            },
+            onDismiss = { pendingAction = null },
+        )
     }
 
     if (searchOpen) {
@@ -595,7 +639,7 @@ fun ChatScreen(
                     Spacer(Modifier.size(6.dp))
                     vm.allRecipients.forEach { recipient ->
                         Text(
-                            "• " + PhoneNumbers.toPersianDigits(recipient),
+                            "• " + PhoneNumbers.toEnglishDigits(recipient),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

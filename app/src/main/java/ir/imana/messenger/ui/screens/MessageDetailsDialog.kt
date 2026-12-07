@@ -70,11 +70,6 @@ fun MessageDetailsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SelectionContainer {
-                    Text(message.body, style = MaterialTheme.typography.bodyMedium)
-                }
-                HorizontalDivider(Modifier.fillMaxWidth())
-
                 DetailRow("تعداد کاراکتر", fa(stats.characters.toString()))
                 DetailRow("بدون فاصله", fa(stats.charactersWithoutSpaces.toString()))
                 DetailRow("تعداد کلمه", fa(stats.words.toString()))
@@ -86,7 +81,7 @@ fun MessageDetailsDialog(
                 DetailRow("کدگذاری", stats.encodingLabel)
                 DetailRow("نوع", if (message.isIncoming) "دریافتی" else "ارسالی")
                 DetailRow("تاریخ و ساعت", TimeFormat.fullDateTime(message.date))
-                DetailRow("شماره", fa(message.address))
+                DetailRow("شماره", PhoneNumbers.toEnglishDigits(message.address))
 
                 if (tariff > 0 && !message.isIncoming) {
                     DetailRow(

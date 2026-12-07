@@ -113,7 +113,7 @@ object Notifications {
     ): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_sms)
-            .setContentTitle(name ?: address)
+            .setContentTitle(name ?: PhoneNumbers.toEnglishDigits(address))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)

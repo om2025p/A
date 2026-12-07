@@ -112,6 +112,9 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
             }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val confirmTwice: StateFlow<Boolean> = locator.settings.confirmTwiceEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val hits: StateFlow<List<MessageHit>> = query
         .debounce(250)
@@ -191,7 +194,8 @@ fun ConversationsScreen(
     val archived by vm.showArchived.collectAsState()
     var searchOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<Conversation?>(null) }
+    val confirmTwice by vm.confirmTwice.collectAsState()
+    var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
 
     val context = LocalContext.current
     var askDefault by remember { mutableStateOf(!SimUtils.isDefaultSmsApp(context)) }
@@ -354,28 +358,37 @@ fun ConversationsScreen(
                         onClick = { onOpenChat(conversation.threadId, conversation.address) },
                         onPin = { vm.togglePin(conversation) },
                         onArchive = { vm.toggleArchive(conversation) },
-                        onBlock = { vm.block(conversation) },
-                        onDelete = { pendingDelete = conversation },
+                        onBlock = {
+                            pendingAction = ConfirmAction(
+                                title = "مسدودسازی شماره",
+                                text = "پیام‌های «" + conversation.title + "» دیگر نمایش داده نمی‌شوند و ارسال به این شماره مسدود می‌شود.",
+                                confirmLabel = "مسدود کن",
+                            ) { vm.block(conversation) }
+                        },
+                        onDelete = {
+                            pendingAction = ConfirmAction(
+                                title = "حذف گفتگو",
+                                text = "همه پیام‌های «" + conversation.title + "» حذف می‌شود.",
+                                confirmLabel = "حذف قطعی",
+                            ) { vm.delete(conversation) }
+                        },
                     )
                 }
             }
         }
     }
 
-    pendingDelete?.let { conversation ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("حذف گفتگو") },
-            text = { Text("همه پیام‌های «${conversation.title}» حذف شود؟ این کار قابل بازگشت نیست.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.delete(conversation)
-                    pendingDelete = null
-                }) { Text("حذف") }
+    pendingAction?.let { action ->
+        ConfirmTwiceDialog(
+            title = action.title,
+            text = action.text,
+            confirmLabel = action.confirmLabel,
+            twoStep = confirmTwice,
+            onConfirm = {
+                pendingAction = null
+                action.action()
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("انصراف") }
-            },
+            onDismiss = { pendingAction = null },
         )
     }
 }
@@ -395,7 +408,7 @@ private fun MessageHitRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                hit.title,
+                hit.name ?: PhoneNumbers.toEnglishDigits(hit.address),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
@@ -452,7 +465,7 @@ private fun ConversationRow(
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        conversation.title,
+                        conversation.displayName ?: PhoneNumbers.toEnglishDigits(conversation.address),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = if (conversation.unreadCount > 0) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
