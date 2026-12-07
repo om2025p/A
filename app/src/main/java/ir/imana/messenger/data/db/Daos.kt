@@ -34,8 +34,8 @@ interface OutboxDao {
     fun failedFlow(): Flow<List<OutboxMessage>>
 
     @Query(
-        "SELECT * FROM outbox WHERE insertedIntoProvider = 0 AND " +
-            "(state IN ('QUEUED','SENDING','FAILED')) ORDER BY createdAt ASC"
+        "SELECT * FROM outbox WHERE insertedIntoProvider = 0 AND state != 'CANCELLED' " +
+            "ORDER BY createdAt ASC"
     )
     fun visibleFlow(): Flow<List<OutboxMessage>>
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -85,13 +86,9 @@ import java.util.Calendar
 import java.util.TimeZone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-private sealed interface ChatItem {
-    data class Day(val label: String) : ChatItem
-    data class Msg(val message: Message) : ChatItem
-}
 
 data class PendingUi(
     val batchId: String,
@@ -126,8 +123,15 @@ class ChatViewModel(
     val pendingConfirm = MutableStateFlow<String?>(null)
     val error = MutableStateFlow<String?>(null)
 
+    /** اگر شناسه گفتگو در دست نبود (مثلاً از اعلان باز شده)، از روی شماره پیدا می‌شود. */
+    val effectiveThreadId: Long =
+        if (threadId > 0L) threadId else (PhoneNumbers.threadIdFor(app, address) ?: 0L)
+
+    val loaded = MutableStateFlow(false)
+
     val messages: StateFlow<List<Message>> =
-        locator.smsRepo.messagesFlow(threadId, address)
+        locator.smsRepo.messagesFlow(effectiveThreadId, address)
+            .onEach { loaded.value = true }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _displayName = MutableStateFlow<String?>(null)
@@ -177,8 +181,8 @@ class ChatViewModel(
         }
         if (isBlocked) error.value = "این گفتگو قابل ارسال نیست؛ گیرنده معتبر نیست"
         viewModelScope.launch { _displayName.value = locator.contacts.nameFor(address) }
-        if (threadId > 0) {
-            viewModelScope.launch { locator.smsRepo.markThreadRead(threadId) }
+        if (effectiveThreadId > 0L) {
+            viewModelScope.launch { locator.smsRepo.markThreadRead(effectiveThreadId) }
         }
     }
 
@@ -246,6 +250,10 @@ class ChatViewModel(
         error.value = null
     }
 
+    fun reload() {
+        viewModelScope.launch { locator.smsRepo.refresh() }
+    }
+
     private fun dispatch(body: String, atMillis: Long? = null) {
         viewModelScope.launch {
             val result = locator.outbox.enqueue(
@@ -311,6 +319,7 @@ fun ChatScreen(
     val pending by vm.pending.collectAsState()
     val name by vm.displayName.collectAsState()
     val selectedSub by vm.subId.collectAsState()
+    val loaded by vm.loaded.collectAsState()
     val pendingConfirm by vm.pendingConfirm.collectAsState()
     val sendError by vm.error.collectAsState()
 
@@ -329,18 +338,11 @@ fun ChatScreen(
         }
     }
 
-    val chatItems = remember(messages) {
-        val flat = ArrayList<ChatItem>(messages.size + 8)
-        var lastDay: String? = null
-        messages.forEach { message ->
-            val day = TimeFormat.dayLabel(message.date)
-            if (day != lastDay) {
-                flat.add(ChatItem.Day(day))
-                lastDay = day
-            }
-            flat.add(ChatItem.Msg(message))
-        }
-        flat.asReversed()
+    val chatItems = remember(messages) { buildChatItems(messages) { TimeFormat.dayLabel(it) } }
+    val listState = rememberLazyListState()
+    val newestId = (chatItems.firstOrNull() as? ChatItem.Msg)?.message?.id
+    LaunchedEffect(newestId) {
+        if (newestId != null) listState.animateScrollToItem(0)
     }
 
     val segments = remember(text) { GsmUtils.analyze(text) }
@@ -434,6 +436,7 @@ fun ChatScreen(
         },
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -455,6 +458,29 @@ fun ChatScreen(
                         onDelete = { vm.delete(item.message) },
                         onCancelSchedule = { vm.cancelScheduled(item.message) },
                     )
+                }
+            }
+        }
+
+        if (loaded && messages.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "پیامی در این گفتگو پیدا نشد",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        "اگر مطمئنی پیام داری، مجوز خواندن پیامک و اپ پیش‌فرض را بررسی کن",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { vm.reload() }) { Text("تلاش مجدد") }
                 }
             }
         }

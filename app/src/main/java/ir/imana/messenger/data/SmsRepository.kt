@@ -139,7 +139,10 @@ class SmsRepository(
             }.toMutableList()
 
             // مکالماتی که فقط در صف ارسال هستند (هنوز در دفترچه گوشی ثبت نشده‌اند)
+            val activeStates = setOf(OutboxState.QUEUED, OutboxState.SENDING)
+
             visible.forEach { msg ->
+                val active = msg.state in activeStates
                 val canonical = PhoneNumbers.canonical(msg.recipients)
                 val existing = result.firstOrNull {
                     PhoneNumbers.sameNumber(it.address, msg.recipients)
@@ -147,7 +150,7 @@ class SmsRepository(
                 if (existing != null) {
                     val idx = result.indexOf(existing)
                     result[idx] = existing.copy(
-                        pendingCount = existing.pendingCount + 1,
+                        pendingCount = existing.pendingCount + if (active) 1 else 0,
                         pendingBody = msg.body,
                         date = maxOf(existing.date, msg.createdAt),
                         snippet = msg.body,
@@ -164,7 +167,7 @@ class SmsRepository(
                             pinned = false,
                             archived = false,
                             blocked = blockedSet.contains(canonical),
-                            pendingCount = 1,
+                            pendingCount = if (active) 1 else 0,
                             pendingBody = msg.body,
                             messageCount = 1,
                         )
@@ -217,45 +220,58 @@ class SmsRepository(
             Telephony.Sms.STATUS,
             Telephony.Sms.SUBSCRIPTION_ID,
         )
-        try {
-            resolver.query(
-                Telephony.Sms.CONTENT_URI,
-                projection,
-                Telephony.Sms.THREAD_ID + " = ?",
-                arrayOf(threadId.toString()),
-                Telephony.Sms.DATE + " ASC",
-            )?.use { c ->
-                var scanned = 0
-                while (c.moveToNext() && scanned < 1500) {
-                    scanned++
-                    val type = c.getInt(6)
-                    val status = c.getInt(7)
-                    val rowId = c.getLong(0)
-                    val outbox = outboxByProvider[rowId]
-                    val parts = outbox?.let { partsByMessage[it.id] } ?: emptyList()
-                    list.add(
-                        Message(
-                            id = rowId,
-                            threadId = c.getLong(1),
-                            address = c.getString(2) ?: address,
-                            body = c.getString(3) ?: "",
-                            date = c.getLong(4),
-                            isIncoming = type == Telephony.Sms.MESSAGE_TYPE_INBOX,
-                            read = c.getInt(5) == 1,
-                            failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED ||
-                                status == Telephony.Sms.STATUS_FAILED,
-                            outboxId = outbox?.id,
-                            outboxState = outbox?.state,
-                            subscriptionId = c.getInt(8),
-                            partsTotal = outbox?.partsTotal ?: 1,
-                            partsSent = parts.count { it.sent },
-                            partsDelivered = parts.count { it.delivered },
-                            errorText = outbox?.error,
+        fun readRows(selection: String?, args: Array<String>?) {
+            try {
+                resolver.query(
+                    Telephony.Sms.CONTENT_URI,
+                    projection,
+                    selection,
+                    args,
+                    Telephony.Sms.DATE + " ASC",
+                )?.use { c ->
+                    var scanned = 0
+                    while (c.moveToNext() && scanned < 1500) {
+                        scanned++
+                        val type = c.getInt(6)
+                        val status = c.getInt(7)
+                        val rowId = c.getLong(0)
+                        val outbox = outboxByProvider[rowId]
+                        val parts = outbox?.let { partsByMessage[it.id] } ?: emptyList()
+                        list.add(
+                            Message(
+                                id = rowId,
+                                threadId = c.getLong(1),
+                                address = c.getString(2) ?: address,
+                                body = c.getString(3) ?: "",
+                                date = c.getLong(4),
+                                isIncoming = type == Telephony.Sms.MESSAGE_TYPE_INBOX,
+                                read = c.getInt(5) == 1,
+                                failed = type == Telephony.Sms.MESSAGE_TYPE_FAILED ||
+                                    status == Telephony.Sms.STATUS_FAILED,
+                                outboxId = outbox?.id,
+                                outboxState = outbox?.state,
+                                subscriptionId = c.getInt(8),
+                                partsTotal = outbox?.partsTotal ?: 1,
+                                partsSent = parts.count { it.sent },
+                                partsDelivered = parts.count { it.delivered },
+                                errorText = outbox?.error,
+                            )
                         )
-                    )
+                    }
                 }
+            } catch (_: Throwable) {
             }
-        } catch (_: Throwable) {
+        }
+
+        if (threadId > 0L) {
+            readRows(Telephony.Sms.THREAD_ID + " = ?", arrayOf(threadId.toString()))
+        }
+        if (list.isEmpty() && address.isNotBlank()) {
+            val canonical = PhoneNumbers.canonical(address)
+            readRows(
+                Telephony.Sms.ADDRESS + " IN (?, ?)",
+                arrayOf(address, canonical),
+            )
         }
 
         pending.forEach { msg ->

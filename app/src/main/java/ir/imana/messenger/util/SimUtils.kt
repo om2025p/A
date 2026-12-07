@@ -1,6 +1,8 @@
 package ir.imana.messenger.util
 
+import android.app.role.RoleManager
 import android.content.Context
+import android.os.Build
 import android.telephony.SubscriptionManager
 
 data class SimInfo(
@@ -10,6 +12,17 @@ data class SimInfo(
 )
 
 object SimUtils {
+
+    fun isDefaultSmsApp(context: Context): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_SMS) == true
+        } else {
+            false
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
 
     fun availableSims(context: Context): List<SimInfo> = try {
         val manager = context.getSystemService(SubscriptionManager::class.java)

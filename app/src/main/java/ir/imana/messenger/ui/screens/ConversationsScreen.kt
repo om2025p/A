@@ -1,6 +1,8 @@
 package ir.imana.messenger.ui.screens
 
 import android.app.Application
+import android.app.role.RoleManager
+import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -42,6 +44,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +68,7 @@ import ir.imana.messenger.data.db.ThreadFlag
 import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.util.PhoneNumbers
+import ir.imana.messenger.util.SimUtils
 import ir.imana.messenger.util.TimeFormat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -163,6 +169,38 @@ fun ConversationsScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Conversation?>(null) }
+
+    val context = LocalContext.current
+    var askDefault by remember { mutableStateOf(!SimUtils.isDefaultSmsApp(context)) }
+    val roleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { askDefault = !SimUtils.isDefaultSmsApp(context) }
+
+    if (askDefault) {
+        AlertDialog(
+            onDismissRequest = { askDefault = false },
+            title = { Text("ایمانا اپ پیامک پیش‌فرض نیست") },
+            text = {
+                Text(
+                    "تا وقتی ایمانا پیش‌فرض نباشد، پیام‌های تازه در گفتگوها ذخیره نمی‌شوند " +
+                        "و پیام‌های ارسالی در دفترچه گوشی نمی‌مانند. با یک ضربه فعالش کن."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val roleManager = context.getSystemService(RoleManager::class.java)
+                        roleManager?.createRequestRoleIntent(RoleManager.ROLE_SMS)
+                            ?.let { roleLauncher.launch(it) }
+                    }
+                    askDefault = false
+                }) { Text("پیش‌فرض کن") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askDefault = false }) { Text("بعداً") }
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
