@@ -1,49 +1,67 @@
 package ir.imana.messenger.util
 
+import ir.imana.messenger.ui.screens.PersianDate
 import java.text.SimpleDateFormat
-import java.util.Calendar
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
+/** همه تاریخ‌های نمایشی شمسی هستند؛ ساعت‌ها ۲۴ساعته. */
 object TimeFormat {
 
-    private val locale = Locale("fa", "IR")
+    private val clockFmt = SimpleDateFormat("HH:mm", Locale.US)
 
-    private fun fmt(pattern: String) = SimpleDateFormat(pattern, locale)
+    private fun localDate(millis: Long): LocalDate =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    private fun digits(value: Int): String = PhoneNumbers.toPersianDigits(value.toString())
+
+    fun clock(millis: Long): String =
+        PhoneNumbers.toPersianDigits(clockFmt.format(Date(millis)))
+
+    /** تاریخ شمسی به شکل «۱۲ مهر» یا «۱۲ مهر ۱۴۰۲». */
+    fun jalaliDay(millis: Long, withYear: Boolean): String {
+        val parts = PersianDate.parts(millis)
+        val day = digits(parts.day)
+        val month = PersianDate.monthName(parts.month)
+        return if (withYear) "$day $month ${digits(parts.year)}" else "$day $month"
+    }
+
+    /** تاریخ شمسی عددی: «۱۴۰۲/۷/۱۲». */
+    fun jalaliNumeric(millis: Long): String {
+        val parts = PersianDate.parts(millis)
+        return digits(parts.year) + "/" + digits(parts.month + 1) + "/" + digits(parts.day)
+    }
 
     /** ساعت برای امروز، تاریخ برای بقیه. */
     fun conversationTime(millis: Long): String {
         if (millis <= 0) return ""
-        val now = Calendar.getInstance()
-        val then = Calendar.getInstance().apply { timeInMillis = millis }
-        return when {
-            now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
-                now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR) ->
-                PhoneNumbers.toPersianDigits(fmt("HH:mm").format(Date(millis)))
+        val today = localDate(System.currentTimeMillis())
+        val then = localDate(millis)
+        if (today == then) return clock(millis)
 
-            now.get(Calendar.YEAR) == then.get(Calendar.YEAR) ->
-                PhoneNumbers.toPersianDigits(fmt("d MMM").format(Date(millis)))
-
-            else -> PhoneNumbers.toPersianDigits(fmt("yyyy/M/d").format(Date(millis)))
+        val parts = PersianDate.parts(millis)
+        val todayParts = PersianDate.parts(System.currentTimeMillis())
+        return if (parts.year == todayParts.year) {
+            jalaliDay(millis, withYear = false)
+        } else {
+            jalaliNumeric(millis)
         }
     }
 
-    fun clock(millis: Long): String =
-        PhoneNumbers.toPersianDigits(fmt("HH:mm").format(Date(millis)))
-
-    fun fullDateTime(millis: Long): String =
-        PhoneNumbers.toPersianDigits(fmt("yyyy/M/d - HH:mm").format(Date(millis)))
+    fun fullDateTime(millis: Long): String = jalaliNumeric(millis) + " - " + clock(millis)
 
     fun dayLabel(millis: Long): String {
-        val now = Calendar.getInstance()
-        val then = Calendar.getInstance().apply { timeInMillis = millis }
-        val sameYear = now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
-        val dayDiff = now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR)
-        return when {
-            sameYear && dayDiff == 0 -> "امروز"
-            sameYear && dayDiff == 1 -> "دیروز"
-            sameYear -> PhoneNumbers.toPersianDigits(fmt("d MMMM").format(Date(millis)))
-            else -> PhoneNumbers.toPersianDigits(fmt("d MMMM yyyy").format(Date(millis)))
-        }
+        val today = localDate(System.currentTimeMillis())
+        val then = localDate(millis)
+        val diff = today.toEpochDay() - then.toEpochDay()
+        if (diff == 0L) return "امروز"
+        if (diff == 1L) return "دیروز"
+
+        val parts = PersianDate.parts(millis)
+        val todayParts = PersianDate.parts(System.currentTimeMillis())
+        return jalaliDay(millis, withYear = parts.year != todayParts.year)
     }
 }

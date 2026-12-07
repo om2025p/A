@@ -123,7 +123,7 @@ object Notifications {
             .addAction(replyAction(context, address, threadId, notificationId))
 
         if (name != null) {
-            builder.setSubText(PhoneNumbers.toPersianDigits(address))
+            builder.setSubText(PhoneNumbers.toEnglishDigits(address))
         }
         return builder.build()
     }
@@ -147,7 +147,7 @@ object Notifications {
         try {
             val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_sms)
-                .setContentTitle("ارسال به $address ناموفق بود")
+                .setContentTitle("ارسال به ${PhoneNumbers.toEnglishDigits(address)} ناموفق بود")
                 .setContentText(error ?: "خطای نامشخص")
                 .setAutoCancel(true)
                 .build()
