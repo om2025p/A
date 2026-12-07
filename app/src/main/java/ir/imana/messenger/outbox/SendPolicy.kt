@@ -54,6 +54,28 @@ object SendPolicy {
         raw.count { it == ',' || it == ';' } > 0
 }
 
+/** قواعد زمان‌بندی ارسال. */
+object SchedulePolicy {
+
+    const val MIN_LEAD_MS = 5_000L
+    const val MAX_LEAD_MS = 366L * 24 * 60 * 60 * 1000
+
+    sealed interface Result {
+        data object Ok : Result
+        data class Rejected(val reason: String) : Result
+    }
+
+    fun validate(atMillis: Long, now: Long = System.currentTimeMillis()): Result {
+        if (atMillis <= now + MIN_LEAD_MS) {
+            return Result.Rejected("زمان انتخابی باید در آینده باشد")
+        }
+        if (atMillis > now + MAX_LEAD_MS) {
+            return Result.Rejected("حداکثر تا یک سال آینده می‌توان زمان‌بندی کرد")
+        }
+        return Result.Ok
+    }
+}
+
 sealed interface EnqueueResult {
     data class Success(val batchId: String) : EnqueueResult
     data class Rejected(val reason: String) : EnqueueResult

@@ -82,9 +82,14 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     val conversations: StateFlow<List<Conversation>> = combine(
         locator.smsRepo.conversationsFlow(),
+        locator.settings.allDrafts(),
         query,
         showArchived,
-    ) { list, q, archived ->
+    ) { raw, drafts, q, archived ->
+        val list = raw.map { c ->
+            val draft = drafts[PhoneNumbers.canonical(c.address)]
+            if (draft.isNullOrBlank()) c else c.copy(draft = draft)
+        }
         val normalized = q.trim()
         list.filter { it.archived == archived }
             .filter { c ->
@@ -338,14 +343,32 @@ private fun ConversationRow(
                 }
                 Spacer(Modifier.size(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        conversation.snippet.ifBlank { "—" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (conversation.draft != null) {
+                        Text(
+                            "پیش‌نویس:",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            conversation.draft,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Text(
+                            conversation.snippet.ifBlank { "—" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     if (conversation.pendingCount > 0) {
                         Spacer(Modifier.width(6.dp))
                         Text(

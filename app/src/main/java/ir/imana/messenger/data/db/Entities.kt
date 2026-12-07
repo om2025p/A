@@ -21,6 +21,7 @@ data class OutboxMessage(
     val error: String? = null,
     val providerId: Long? = null,
     val insertedIntoProvider: Boolean = false,
+    val scheduled: Boolean = false,
 )
 
 @Entity(

@@ -39,6 +39,7 @@ class OutboxManager(
         respectDelay: Boolean = true,
         allowMultiple: Boolean = false,
         session: ChatSession? = null,
+        sendAt: Long? = null,
     ): EnqueueResult {
         val decision = session?.validate(recipients)
             ?: SendPolicy.evaluate(recipients, allowMultiple)
@@ -48,9 +49,18 @@ class OutboxManager(
         }
         if (body.isBlank()) return EnqueueResult.Rejected("متن پیام خالی است")
 
-        val delaySeconds = if (respectDelay) settings.undoDelayOnce() else 0
-        val batchId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
+        val scheduledAt = when {
+            sendAt == null -> null
+            SchedulePolicy.validate(sendAt, now) is SchedulePolicy.Result.Ok -> sendAt
+            else -> {
+                val reason = (SchedulePolicy.validate(sendAt, now) as SchedulePolicy.Result.Rejected).reason
+                return EnqueueResult.Rejected(reason)
+            }
+        }
+
+        val delaySeconds = if (scheduledAt == null && respectDelay) settings.undoDelayOnce() else 0
+        val batchId = UUID.randomUUID().toString()
         val segments = GsmUtils.analyze(body)
 
         targets.forEach { address ->
@@ -64,7 +74,8 @@ class OutboxManager(
                     partsTotal = segments.count,
                     encoding = segments.encoding.name,
                     createdAt = now,
-                    sendAt = now + delaySeconds * 1000L,
+                    sendAt = scheduledAt ?: (now + delaySeconds * 1000L),
+                    scheduled = scheduledAt != null,
                 )
             )
             dao.insertParts(List(segments.count) { OutboxPart(id, it) })
@@ -72,7 +83,9 @@ class OutboxManager(
 
         smsRepo.refresh()
 
-        if (delaySeconds <= 0) {
+        if (scheduledAt != null) {
+            dao.active().filter { it.batchId == batchId }.forEach { armAlarm(it) }
+        } else if (delaySeconds <= 0) {
             sendDue()
         } else {
             dao.active().filter { it.batchId == batchId }.forEach { armAlarm(it) }
@@ -171,7 +184,14 @@ class OutboxManager(
     }
 
     private suspend fun stopServiceIfIdle() {
-        if (dao.active().isEmpty()) UndoSendService.stop(context)
+        if (dao.active().none { !it.scheduled }) UndoSendService.stop(context)
+    }
+
+    suspend fun cancelScheduled(messageId: Long) {
+        val message = dao.byId(messageId) ?: return
+        if (!message.scheduled) return
+        dao.cancelBatch(message.batchId)
+        smsRepo.refresh()
     }
 
     private fun armAlarm(message: OutboxMessage) {

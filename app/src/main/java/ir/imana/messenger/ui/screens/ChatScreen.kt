@@ -29,6 +29,9 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +50,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +81,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import java.util.Calendar
+import java.util.TimeZone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -140,7 +147,7 @@ class ChatViewModel(
         ticker,
     ) { list, now ->
         val mine = list.filter { msg ->
-            allRecipients.any { PhoneNumbers.sameNumber(msg.recipients, it) }
+            !msg.scheduled && allRecipients.any { PhoneNumbers.sameNumber(msg.recipients, it) }
         }
         if (mine.isEmpty()) {
             null
@@ -184,6 +191,8 @@ class ChatViewModel(
         }
     }
 
+    private var pendingScheduleAt: Long? = null
+
     fun send(text: String) {
         if (isBlocked) {
             error.value = "این گفتگو قابل ارسال نیست؛ گیرنده معتبر نیست"
@@ -192,17 +201,41 @@ class ChatViewModel(
         val body = text.trim()
         if (body.isEmpty()) return
         if (allRecipients.size > 1 && !multiConfirmed.value) {
+            pendingScheduleAt = null
             pendingConfirm.value = body
             return
         }
         dispatch(body)
     }
 
+    fun schedule(text: String, atMillis: Long) {
+        if (isBlocked) {
+            error.value = "این گفتگو قابل ارسال نیست؛ گیرنده معتبر نیست"
+            return
+        }
+        val body = text.trim()
+        if (body.isEmpty()) return
+        if (allRecipients.size > 1 && !multiConfirmed.value) {
+            pendingScheduleAt = atMillis
+            pendingConfirm.value = body
+            return
+        }
+        dispatch(body, atMillis)
+    }
+
+    fun cancelScheduled(message: Message) {
+        viewModelScope.launch {
+            message.outboxId?.let { locator.outbox.cancelScheduled(it) }
+        }
+    }
+
     fun confirmMultiSend() {
         val body = pendingConfirm.value ?: return
+        val at = pendingScheduleAt
+        pendingScheduleAt = null
         pendingConfirm.value = null
         multiConfirmed.value = true
-        dispatch(body)
+        dispatch(body, at)
     }
 
     fun dismissMultiSend() {
@@ -213,7 +246,7 @@ class ChatViewModel(
         error.value = null
     }
 
-    private fun dispatch(body: String) {
+    private fun dispatch(body: String, atMillis: Long? = null) {
         viewModelScope.launch {
             val result = locator.outbox.enqueue(
                 recipients = allRecipients,
@@ -221,6 +254,7 @@ class ChatViewModel(
                 subscriptionId = subId.value,
                 allowMultiple = allowMultiple && multiConfirmed.value,
                 session = session,
+                sendAt = atMillis,
             )
             when (result) {
                 is EnqueueResult.Rejected -> error.value = result.reason
@@ -283,6 +317,9 @@ fun ChatScreen(
     val text by vm.text.collectAsState()
     var sims by remember { mutableStateOf<List<SimInfo>>(emptyList()) }
     var simDialog by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var pickedDate by remember { mutableStateOf<Long?>(null) }
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -390,6 +427,7 @@ fun ChatScreen(
                     onTextChange = { vm.onTextChange(it) },
                     segments = segments,
                     enabled = !vm.isBlocked,
+                    onSchedule = { showDatePicker = true },
                     onSend = { vm.send(text) },
                 )
             }
@@ -415,10 +453,55 @@ fun ChatScreen(
                         message = item.message,
                         onRetry = { vm.retry(item.message) },
                         onDelete = { vm.delete(item.message) },
+                        onCancelSchedule = { vm.cancelScheduled(item.message) },
                     )
                 }
             }
         }
+    }
+
+    if (showDatePicker) {
+        val dateState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selected = dateState.selectedDateMillis
+                        if (selected != null) {
+                            pickedDate = selected
+                            showDatePicker = false
+                            showTimePicker = true
+                        }
+                    },
+                ) { Text("بعدی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("انصراف") }
+            },
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+
+    if (showTimePicker) {
+        val timeState = rememberTimePickerState(is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("ساعت ارسال") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showTimePicker = false
+                        vm.schedule(text, combineDateTime(pickedDate, timeState.hour, timeState.minute))
+                    },
+                ) { Text("زمان‌بندی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("انصراف") }
+            },
+        )
     }
 
     pendingConfirm?.let { body ->
@@ -478,6 +561,24 @@ fun ChatScreen(
     }
 }
 
+private fun combineDateTime(dateMillis: Long?, hour: Int, minute: Int): Long {
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = dateMillis ?: System.currentTimeMillis()
+    }
+    val local = Calendar.getInstance().apply {
+        clear()
+        set(
+            utc.get(Calendar.YEAR),
+            utc.get(Calendar.MONTH),
+            utc.get(Calendar.DAY_OF_MONTH),
+            hour,
+            minute,
+            0,
+        )
+    }
+    return local.timeInMillis
+}
+
 @Composable
 private fun DaySeparator(label: String) {
     Row(
@@ -534,6 +635,7 @@ private fun Composer(
     onTextChange: (String) -> Unit,
     segments: GsmUtils.Segments,
     enabled: Boolean,
+    onSchedule: () -> Unit,
     onSend: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
@@ -571,7 +673,13 @@ private fun Composer(
                     maxLines = 5,
                     shape = RoundedCornerShape(20.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                IconButton(
+                    onClick = onSchedule,
+                    enabled = enabled && text.isNotBlank(),
+                ) {
+                    Icon(Icons.Filled.Schedule, contentDescription = "زمان‌بندی ارسال")
+                }
+                Spacer(Modifier.width(2.dp))
                 IconButton(
                     onClick = onSend,
                     enabled = enabled && text.isNotBlank(),
@@ -600,6 +708,7 @@ private fun MessageBubble(
     message: Message,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
+    onCancelSchedule: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val outgoing = !message.isIncoming
@@ -653,6 +762,22 @@ private fun MessageBubble(
                             )
                         }
                     }
+                    if (outgoing && message.scheduled && message.scheduledAt != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(11.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                "زمان‌بندی: " + TimeFormat.fullDateTime(message.scheduledAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                     if (outgoing && message.errorText != null) {
                         Text(
                             message.errorText,
@@ -663,6 +788,16 @@ private fun MessageBubble(
                 }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (message.scheduled && message.outboxState == OutboxState.QUEUED) {
+                    DropdownMenuItem(
+                        text = { Text("لغو زمان‌بندی") },
+                        leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onCancelSchedule()
+                        },
+                    )
+                }
                 if (message.failed) {
                     DropdownMenuItem(
                         text = { Text("تلاش مجدد") },

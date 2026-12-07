@@ -272,6 +272,8 @@ class SmsRepository(
                     failed = msg.state == OutboxState.FAILED,
                     outboxId = msg.id,
                     outboxState = msg.state,
+                    scheduled = msg.scheduled,
+                    scheduledAt = if (msg.scheduled) msg.sendAt else null,
                     subscriptionId = msg.subscriptionId,
                     partsTotal = msg.partsTotal,
                     partsSent = parts.count { it.sent },

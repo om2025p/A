@@ -88,6 +88,14 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    /** همه پیش‌نویس‌ها برای نمایش در فهرست گفتگوها. */
+    fun allDrafts(): Flow<Map<String, String>> =
+        context.dataStore.data.map { prefs ->
+            prefs.asMap().entries
+                .filter { it.key.name.startsWith("draft_") && it.value is String }
+                .associate { it.key.name.removePrefix("draft_") to (it.value as String) }
+        }
+
     suspend fun clearDraft(address: String) {
         context.dataStore.edit { it.remove(draftKey(address)) }
     }

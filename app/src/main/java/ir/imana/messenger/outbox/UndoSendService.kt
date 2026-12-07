@@ -62,7 +62,7 @@ class UndoSendService : Service() {
     private suspend fun loop() {
         val locator = ServiceLocator.get(this)
         while (scope.isActive) {
-            val active = locator.db.outboxDao().active()
+            val active = locator.db.outboxDao().active().filter { !it.scheduled }
             if (active.isEmpty()) break
 
             val nearest = active.minByOrNull { it.sendAt } ?: break

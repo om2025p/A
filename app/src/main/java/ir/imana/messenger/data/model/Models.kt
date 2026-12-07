@@ -25,6 +25,7 @@ data class Conversation(
     val messageCount: Int = 0,
     val isGroup: Boolean = false,
     val groupSize: Int = 0,
+    val draft: String? = null,
 ) {
     val title: String
         get() = when {
@@ -51,6 +52,8 @@ data class Message(
     val partsSent: Int = 0,
     val partsDelivered: Int = 0,
     val errorText: String? = null,
+    val scheduled: Boolean = false,
+    val scheduledAt: Long? = null,
 ) {
     val isPending: Boolean
         get() = outboxState == OutboxState.QUEUED || outboxState == OutboxState.SENDING
