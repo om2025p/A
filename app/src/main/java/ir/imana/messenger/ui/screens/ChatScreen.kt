@@ -2,6 +2,9 @@ package ir.imana.messenger.ui.screens
 
 import android.app.Application
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
@@ -36,6 +39,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,10 +58,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -729,6 +737,8 @@ private fun Composer(
     }
 }
 
+private const val HOLD_MENU_MS = 1_500L
+
 @Composable
 private fun MessageBubble(
     message: Message,
@@ -737,6 +747,9 @@ private fun MessageBubble(
     onCancelSchedule: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val holdScope = rememberCoroutineScope()
     val outgoing = !message.isIncoming
     Row(
         Modifier.fillMaxWidth(),
@@ -744,7 +757,6 @@ private fun MessageBubble(
     ) {
         Box {
             Surface(
-                onClick = { menu = true },
                 shape = RoundedCornerShape(
                     topStart = 18.dp,
                     topEnd = 18.dp,
@@ -758,7 +770,19 @@ private fun MessageBubble(
                     .padding(
                         start = if (outgoing) 40.dp else 0.dp,
                         end = if (outgoing) 0.dp else 40.dp,
-                    ),
+                    )
+                    .pointerInput(message.id, message.outboxId) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val hold = holdScope.launch {
+                                delay(HOLD_MENU_MS)
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menu = true
+                            }
+                            waitForUpOrCancellation()
+                            hold.cancel()
+                        }
+                    },
             ) {
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Text(
@@ -814,6 +838,15 @@ private fun MessageBubble(
                 }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("جزئیات") },
+                    leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        details = true
+                    },
+                )
+                HorizontalDivider()
                 if (message.scheduled && message.outboxState == OutboxState.QUEUED) {
                     DropdownMenuItem(
                         text = { Text("لغو زمان‌بندی") },
@@ -844,6 +877,10 @@ private fun MessageBubble(
                 )
             }
         }
+    }
+
+    if (details) {
+        MessageDetailsDialog(message = message, onDismiss = { details = false })
     }
 }
 
