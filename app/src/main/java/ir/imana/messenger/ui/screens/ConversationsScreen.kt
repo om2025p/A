@@ -22,14 +22,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,6 +85,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
@@ -114,6 +120,36 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     val confirmTwice: StateFlow<Boolean> = locator.settings.confirmTwiceEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val groupingMode: StateFlow<String> = locator.settings.groupingMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "tree")
+
+    val expandedNodes: StateFlow<Set<String>> = locator.settings.expandedNodes
+        .map { parseNodes(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), defaultNodes())
+
+    fun setGroupingMode(mode: String) {
+        viewModelScope.launch { locator.settings.setGroupingMode(mode) }
+    }
+
+    fun toggleNode(key: String) {
+        viewModelScope.launch {
+            val current = parseNodes(locator.settings.expandedNodes.first())
+            val next = if (key in current) current - key else current + key
+            locator.settings.setExpandedNodes(next)
+        }
+    }
+
+    private fun defaultNodes(): Set<String> {
+        val today = PersianDate.today()
+        return setOf("y" + today.year, "m" + today.year + "-" + today.month)
+    }
+
+    private fun parseNodes(raw: String): Set<String> = when {
+        raw.isBlank() -> defaultNodes()
+        raw == "-" -> emptySet()
+        else -> raw.split(",").filter { it.isNotBlank() }.toSet()
+    }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val hits: StateFlow<List<MessageHit>> = query
@@ -195,7 +231,20 @@ fun ConversationsScreen(
     var searchOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     val confirmTwice by vm.confirmTwice.collectAsState()
+    val groupingMode by vm.groupingMode.collectAsState()
+    val expandedNodes by vm.expandedNodes.collectAsState()
     var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
+
+    val today = remember { PersianDate.today() }
+    val yesterday = remember { PersianDate.yesterday() }
+    val grouped = remember(items, groupingMode, expandedNodes, query, today, yesterday) {
+        val useTree = groupingMode == "tree" && query.isBlank()
+        if (useTree) {
+            treeItems(items, { PersianDate.parts(it) }, today, yesterday, expandedNodes)
+        } else {
+            flatItems(items, { PersianDate.parts(it) }, today, yesterday)
+        }
+    }
 
     val context = LocalContext.current
     var askDefault by remember { mutableStateOf(!SimUtils.isDefaultSmsApp(context)) }
@@ -259,6 +308,14 @@ fun ConversationsScreen(
                         )
                     },
                     actions = {
+                        IconButton(onClick = {
+                            vm.setGroupingMode(if (groupingMode == "tree") "flat" else "tree")
+                        }) {
+                            Icon(
+                                if (groupingMode == "tree") Icons.Filled.ViewList else Icons.Filled.AccountTree,
+                                contentDescription = if (groupingMode == "tree") "نمایش خطی" else "نمایش درختی",
+                            )
+                        }
                         IconButton(onClick = { searchOpen = true }) {
                             Icon(Icons.Filled.Search, contentDescription = "جستجو")
                         }
@@ -352,27 +409,48 @@ fun ConversationsScreen(
                         )
                     }
                 }
-                items(items, key = { "${it.threadId}-${it.address}" }) { conversation ->
-                    ConversationRow(
-                        conversation = conversation,
-                        onClick = { onOpenChat(conversation.threadId, conversation.address) },
-                        onPin = { vm.togglePin(conversation) },
-                        onArchive = { vm.toggleArchive(conversation) },
-                        onBlock = {
-                            pendingAction = ConfirmAction(
-                                title = "مسدودسازی شماره",
-                                text = "پیام‌های «" + conversation.title + "» دیگر نمایش داده نمی‌شوند و ارسال به این شماره مسدود می‌شود.",
-                                confirmLabel = "مسدود کن",
-                            ) { vm.block(conversation) }
-                        },
-                        onDelete = {
-                            pendingAction = ConfirmAction(
-                                title = "حذف گفتگو",
-                                text = "همه پیام‌های «" + conversation.title + "» حذف می‌شود.",
-                                confirmLabel = "حذف قطعی",
-                            ) { vm.delete(conversation) }
-                        },
-                    )
+                grouped.forEach { item ->
+                    when (item) {
+                        is ConversationItem.Header -> {
+                            if (item.level == 2) {
+                                stickyHeader(key = item.key) { DayHeader(item.label) }
+                            } else {
+                                item(key = item.key) {
+                                    SectionHeader(
+                                        label = item.label,
+                                        count = item.count,
+                                        expanded = item.expanded,
+                                        onClick = { vm.toggleNode(item.key) },
+                                    )
+                                }
+                            }
+                        }
+                        is ConversationItem.Row -> {
+                            val conversation = item.conversation
+                            item(key = "${conversation.threadId}-${conversation.address}") {
+                                ConversationRow(
+                                    conversation = conversation,
+                                    onClick = { onOpenChat(conversation.threadId, conversation.address) },
+                                    onPin = { vm.togglePin(conversation) },
+                                    onArchive = { vm.toggleArchive(conversation) },
+                                    onBlock = {
+                                        pendingAction = ConfirmAction(
+                                            title = "مسدودسازی شماره",
+                                            text = "پیام‌های «" + conversation.title + "» دیگر نمایش داده نمی‌شوند و ارسال به این شماره مسدود می‌شود.",
+                                            confirmLabel = "مسدود کن",
+                                        ) { vm.block(conversation) }
+                                    },
+                                    onDelete = {
+                                        pendingAction = ConfirmAction(
+                                            title = "حذف گفتگو",
+                                            text = "همه پیام‌های «" + conversation.title + "» حذف می‌شود.",
+                                            confirmLabel = "حذف قطعی",
+                                        ) { vm.delete(conversation) }
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -595,4 +673,58 @@ fun Avatar(title: String, address: String, size: Int = 48) {
             )
         }
     }
+}
+
+@Composable
+private fun SectionHeader(
+    label: String,
+    count: Int?,
+    expanded: Boolean?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (expanded != null) {
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ChevronLeft,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Text(
+                text = PhoneNumbers.toPersianDigits(count.toString()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DayHeader(label: String) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    )
 }

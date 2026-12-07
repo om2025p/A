@@ -73,3 +73,23 @@ data class ConversationCacheEntity(
     val blocked: Boolean,
     val messageCount: Int,
 )
+
+@Entity(tableName = "contact_name")
+data class ContactNameEntity(
+    @PrimaryKey val key: String,
+    val name: String,
+    val updatedAt: Long,
+)
+
+@Entity(tableName = "cached_message")
+data class CachedMessageEntity(
+    @PrimaryKey val id: Long,
+    val threadId: Long,
+    val address: String,
+    val body: String,
+    val date: Long,
+    val isIncoming: Boolean,
+    val read: Boolean,
+    val failed: Boolean,
+    val subscriptionId: Int,
+)

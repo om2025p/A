@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
 import ir.imana.messenger.data.db.BlockedDao
+import ir.imana.messenger.data.db.CachedMessageDao
+import ir.imana.messenger.data.db.CachedMessageEntity
 import ir.imana.messenger.data.db.ConversationCacheDao
 import ir.imana.messenger.data.db.ConversationCacheEntity
 import ir.imana.messenger.data.db.OutboxDao
@@ -32,6 +34,7 @@ class SmsRepository(
     private val threadFlagDao: ThreadFlagDao,
     private val blockedDao: BlockedDao,
     private val conversationCacheDao: ConversationCacheDao,
+    private val cachedMessageDao: CachedMessageDao,
 ) {
 
     private val resolver = context.contentResolver
@@ -89,7 +92,7 @@ class SmsRepository(
         outboxDao.visibleFlow(),
     ) { _, flags, blocked, visible ->
         withContext(io) {
-            val names = contacts.cacheSnapshot()
+            val names = contacts.snapshot()
             val map = LinkedHashMap<Long, Acc>()
             val projection = arrayOf(
                 Telephony.Sms._ID,
@@ -205,14 +208,40 @@ class SmsRepository(
         }
     }
 
-    fun messagesFlow(threadId: Long, address: String): Flow<List<Message>> = combine(
+    fun messagesFlow(threadId: Long, address: String): Flow<List<Message>> = flow {
+        val cached = withContext(io) {
+            try {
+                val rows = if (threadId > 0L) {
+                    cachedMessageDao.byThread(threadId, 300)
+                } else {
+                    cachedMessageDao.byAddress(PhoneNumbers.canonical(address), 300)
+                }
+                rows.map { it.toMessage() }.sortedBy { it.date }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+        if (cached.isNotEmpty()) emit(cached)
+        emitAll(scanMessages(threadId, address))
+    }
+
+    private fun scanMessages(threadId: Long, address: String): Flow<List<Message>> = combine(
         tick,
         outboxDao.visibleFlow(),
     ) { _, visible ->
         withContext(io) {
-            buildMessages(threadId, address, visible.filter { msg ->
+            val list = buildMessages(threadId, address, visible.filter { msg ->
                 msg.threadId == threadId || PhoneNumbers.sameNumber(msg.recipients, address)
             })
+            try {
+                val real = list.filter { it.id > 0L }
+                if (real.isNotEmpty()) {
+                    if (threadId > 0L) cachedMessageDao.clearThread(threadId)
+                    cachedMessageDao.insertAll(real.map { it.toCacheEntity(threadId) })
+                }
+            } catch (_: Throwable) {
+            }
+            list
         }
     }
 
@@ -499,4 +528,28 @@ private fun Conversation.toCacheEntity() = ConversationCacheEntity(
     archived = archived,
     blocked = blocked,
     messageCount = messageCount,
+)
+
+private fun CachedMessageEntity.toMessage() = Message(
+    id = id,
+    threadId = threadId,
+    address = address,
+    body = body,
+    date = date,
+    isIncoming = isIncoming,
+    read = read,
+    failed = failed,
+    subscriptionId = subscriptionId,
+)
+
+private fun Message.toCacheEntity(threadId: Long) = CachedMessageEntity(
+    id = id,
+    threadId = if (this.threadId > 0L) this.threadId else threadId,
+    address = address,
+    body = body,
+    date = date,
+    isIncoming = isIncoming,
+    read = read,
+    failed = failed,
+    subscriptionId = subscriptionId,
 )

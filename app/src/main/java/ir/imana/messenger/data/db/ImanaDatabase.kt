@@ -14,8 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ThreadFlag::class,
         BlockedNumber::class,
         ConversationCacheEntity::class,
+        ContactNameEntity::class,
+        CachedMessageEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class ImanaDatabase : RoomDatabase() {
@@ -23,6 +25,8 @@ abstract class ImanaDatabase : RoomDatabase() {
     abstract fun threadFlagDao(): ThreadFlagDao
     abstract fun blockedDao(): BlockedDao
     abstract fun conversationCacheDao(): ConversationCacheDao
+    abstract fun contactNameDao(): ContactNameDao
+    abstract fun cachedMessageDao(): CachedMessageDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -57,6 +61,23 @@ abstract class ImanaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `contact_name` (" +
+                        "`key` TEXT NOT NULL, `name` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`key`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cached_message` (" +
+                        "`id` INTEGER NOT NULL, `threadId` INTEGER NOT NULL, `address` TEXT NOT NULL, " +
+                        "`body` TEXT NOT NULL, `date` INTEGER NOT NULL, `isIncoming` INTEGER NOT NULL, " +
+                        "`read` INTEGER NOT NULL, `failed` INTEGER NOT NULL, " +
+                        "`subscriptionId` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
         @Volatile
         private var instance: ImanaDatabase? = null
 
@@ -66,7 +87,7 @@ abstract class ImanaDatabase : RoomDatabase() {
                     context.applicationContext,
                     ImanaDatabase::class.java,
                     "imana.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
             }
     }
 }

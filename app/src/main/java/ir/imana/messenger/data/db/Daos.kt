@@ -157,3 +157,30 @@ interface ConversationCacheDao {
     @Query("DELETE FROM conversation_cache")
     suspend fun clear()
 }
+
+@Dao
+interface ContactNameDao {
+    @Query("SELECT * FROM contact_name")
+    suspend fun allOnce(): List<ContactNameEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rows: List<ContactNameEntity>)
+
+    @Query("DELETE FROM contact_name")
+    suspend fun clear()
+}
+
+@Dao
+interface CachedMessageDao {
+    @Query("SELECT * FROM cached_message WHERE threadId = :threadId ORDER BY date DESC LIMIT :limit")
+    suspend fun byThread(threadId: Long, limit: Int): List<CachedMessageEntity>
+
+    @Query("SELECT * FROM cached_message WHERE address = :address ORDER BY date DESC LIMIT :limit")
+    suspend fun byAddress(address: String, limit: Int): List<CachedMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(rows: List<CachedMessageEntity>)
+
+    @Query("DELETE FROM cached_message WHERE threadId = :threadId")
+    suspend fun clearThread(threadId: Long)
+}

@@ -2,12 +2,17 @@ package ir.imana.messenger.data
 
 import android.content.Context
 import android.provider.ContactsContract
+import ir.imana.messenger.data.db.ContactNameDao
+import ir.imana.messenger.data.db.ContactNameEntity
 import ir.imana.messenger.data.model.Contact
 import ir.imana.messenger.util.PhoneNumbers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class ContactsRepository(private val context: Context) {
+class ContactsRepository(
+    private val context: Context,
+    private val nameDao: ContactNameDao,
+) {
 
     private val resolver = context.contentResolver
 
@@ -17,7 +22,20 @@ class ContactsRepository(private val context: Context) {
     @Volatile
     private var loadedAt = 0L
 
-    fun cacheSnapshot(): Map<String, String> = cache
+    /** نام‌ها از حافظه؛ اگر خالی بود از دیتابیس (نوشته‌شده در اجرای قبلی). */
+    suspend fun snapshot(): Map<String, String> {
+        if (cache.isNotEmpty()) return cache
+        val stored = try {
+            nameDao.allOnce()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        if (stored.isNotEmpty()) {
+            cache = stored.associate { it.key to it.name }
+            loadedAt = System.currentTimeMillis()
+        }
+        return cache
+    }
 
     suspend fun ensureCache(force: Boolean = false): Map<String, String> = withContext(Dispatchers.IO) {
         val fresh = System.currentTimeMillis() - loadedAt < 60_000
@@ -49,6 +67,12 @@ class ContactsRepository(private val context: Context) {
         }
         cache = map
         loadedAt = System.currentTimeMillis()
+        try {
+            val now = System.currentTimeMillis()
+            nameDao.clear()
+            nameDao.insertAll(map.map { (k, v) -> ContactNameEntity(k, v, now) })
+        } catch (_: Throwable) {
+        }
         map
     }
 

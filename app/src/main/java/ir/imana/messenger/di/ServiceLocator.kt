@@ -20,9 +20,9 @@ object ServiceLocator {
 
     val db: ImanaDatabase by lazy { ImanaDatabase.get(appContext) }
     val settings: SettingsRepository by lazy { SettingsRepository(appContext) }
-    val contacts: ContactsRepository by lazy { ContactsRepository(appContext) }
+    val contacts: ContactsRepository by lazy { ContactsRepository(appContext, db.contactNameDao()) }
     val smsRepo: SmsRepository by lazy {
-        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.conversationCacheDao())
+        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.conversationCacheDao(), db.cachedMessageDao())
     }
     val sender: SmsSender by lazy { SmsSender(appContext) }
     val outbox: OutboxManager by lazy {

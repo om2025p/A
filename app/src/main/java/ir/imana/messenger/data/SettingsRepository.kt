@@ -31,6 +31,8 @@ class SettingsRepository(private val context: Context) {
         val lastSeenDefaultApp = booleanPreferencesKey("default_app_prompt_done")
         val tariff = intPreferencesKey("sms_tariff_per_part")
         val confirmTwice = booleanPreferencesKey("confirm_twice")
+        val groupingMode = stringPreferencesKey("grouping_mode")
+        val expandedNodes = stringPreferencesKey("expanded_nodes")
     }
 
     val undoDelaySeconds: Flow<Int> =
@@ -50,6 +52,12 @@ class SettingsRepository(private val context: Context) {
 
     val confirmTwiceEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.confirmTwice] ?: true }
+
+    val groupingMode: Flow<String> =
+        context.dataStore.data.map { it[Keys.groupingMode] ?: "tree" }
+
+    val expandedNodes: Flow<String> =
+        context.dataStore.data.map { it[Keys.expandedNodes] ?: "" }
 
     val smsTariff: Flow<Int> =
         context.dataStore.data.map { it[Keys.tariff] ?: 0 }
@@ -81,6 +89,15 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setConfirmTwice(enabled: Boolean) {
         context.dataStore.edit { it[Keys.confirmTwice] = enabled }
+    }
+
+    suspend fun setGroupingMode(mode: String) {
+        context.dataStore.edit { it[Keys.groupingMode] = mode }
+    }
+
+    suspend fun setExpandedNodes(nodes: Set<String>) {
+        val value = if (nodes.isEmpty()) "-" else nodes.joinToString(",")
+        context.dataStore.edit { it[Keys.expandedNodes] = value }
     }
 
     suspend fun setTariff(perPart: Int) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,6 +82,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val deliveryReports: StateFlow<Boolean> = locator.settings.deliveryReportsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val groupingMode: StateFlow<String> = locator.settings.groupingMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "tree")
+
+    fun setGroupingMode(mode: String) {
+        viewModelScope.launch { locator.settings.setGroupingMode(mode) }
+    }
+
     val confirmTwice: StateFlow<Boolean> = locator.settings.confirmTwiceEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
@@ -118,6 +127,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     val blocked by vm.blocked.collectAsState()
     val tariff by vm.tariff.collectAsState()
     val confirmTwice by vm.confirmTwice.collectAsState()
+    val groupingMode by vm.groupingMode.collectAsState()
     var showTariffDialog by remember { mutableStateOf(false) }
     var tariffInput by remember { mutableStateOf("") }
 
@@ -243,6 +253,32 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 )
                 Spacer(Modifier.width(4.dp))
                 Button(onClick = { showDelayDialog = true }) { Text("تغییر زمان") }
+            }
+
+            SettingCard(title = "گروه‌بندی فهرست گفتگوها") {
+                Text(
+                    if (groupingMode == "tree") {
+                        "درختی: سال و ماه جمع می‌شوند و داخل هر ماه، پیام‌ها بر اساس روز گروه‌بندی می‌شوند."
+                    } else {
+                        "خطی: همه گفتگوها پشت سر هم، با سرصفحه امروز / دیروز / تاریخ."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = groupingMode == "tree",
+                        onClick = { vm.setGroupingMode("tree") },
+                        label = { Text("درختی") },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = groupingMode == "flat",
+                        onClick = { vm.setGroupingMode("flat") },
+                        label = { Text("خطی") },
+                    )
+                }
             }
 
             SettingCard(title = "تأیید دو مرحله‌ای") {
