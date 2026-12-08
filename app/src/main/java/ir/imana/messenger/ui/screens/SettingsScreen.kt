@@ -40,6 +40,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -174,6 +175,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val messageNoticeTimeout: StateFlow<Int> = locator.settings.messageNoticeTimeout
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ir.imana.messenger.util.NoticeTimeout.DEFAULT_MESSAGES)
+
+    val spamNoticeTimeout: StateFlow<Int> = locator.settings.spamNoticeTimeout
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ir.imana.messenger.util.NoticeTimeout.DEFAULT_SPAM)
+
+    fun setMessageNoticeTimeout(seconds: Int) = viewModelScope.launch { locator.settings.setMessageNoticeTimeout(seconds) }
+    fun setSpamNoticeTimeout(seconds: Int) = viewModelScope.launch { locator.settings.setSpamNoticeTimeout(seconds) }
 
     val autoBlockSpam: StateFlow<Boolean> = locator.settings.autoBlockSpamEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -727,6 +737,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         onCheckedChange = { vm.setNotifications(it) },
                     )
                 }
+
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                NoticeTimeoutSection(vm)
             }
 
             SettingCard(title = "پاپ‌آپ تمام‌صفحه") {

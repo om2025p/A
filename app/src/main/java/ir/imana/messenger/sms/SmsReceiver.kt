@@ -43,6 +43,7 @@ class SmsReceiver : BroadcastReceiver() {
                 }
 
                 val notificationsEnabled = locator.settings.notificationsEnabled.first()
+                val noticeTimeout = locator.settings.messageNoticeTimeout.first()
 
                 grouped.forEach { (address, bodyBuilder) ->
                     if (locator.smsRepo.isBlocked(address)) return@forEach
@@ -71,6 +72,7 @@ class SmsReceiver : BroadcastReceiver() {
                             body = body,
                             threadId = threadId,
                             quiet = popupShown,
+                            timeoutSeconds = noticeTimeout,
                         )
                     }
                 }

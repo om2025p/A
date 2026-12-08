@@ -47,7 +47,11 @@ class SpamBlocker(
         )
         smsRepo.refresh()
         if (reason != null) {
-            Notifications.showSpamBlocked(context, canonical, reason)
+            Notifications.showSpamBlocked(
+                context = context,
+                number = canonical,
+                timeoutSeconds = settings.spamNoticeTimeout.first(),
+            )
         }
     }
 

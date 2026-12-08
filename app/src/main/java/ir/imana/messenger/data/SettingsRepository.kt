@@ -1,5 +1,6 @@
 package ir.imana.messenger.data
 
+import ir.imana.messenger.util.NoticeTimeout
 import ir.imana.messenger.util.SpamDetector
 
 import android.content.Context
@@ -47,6 +48,8 @@ class SettingsRepository(private val context: Context) {
         val protectedKeywords = stringPreferencesKey("protected_keywords")
         val spamKeywords = stringPreferencesKey("spam_keywords")
         val spamScanDone = booleanPreferencesKey("spam_scan_done")
+        val noticeTimeoutMessages = intPreferencesKey("notice_timeout_messages")
+        val noticeTimeoutSpam = intPreferencesKey("notice_timeout_spam")
     }
 
     val autoBlockSpamEnabled: Flow<Boolean> =
@@ -63,6 +66,24 @@ class SettingsRepository(private val context: Context) {
             val raw = prefs[Keys.spamKeywords] ?: return@map emptyList<String>()
             if (raw == EMPTY_LIST) emptyList() else raw.split(",").filter { it.isNotBlank() }
         }
+
+    val messageNoticeTimeout: Flow<Int> =
+        context.dataStore.data.map {
+            it[Keys.noticeTimeoutMessages] ?: NoticeTimeout.DEFAULT_MESSAGES
+        }
+
+    val spamNoticeTimeout: Flow<Int> =
+        context.dataStore.data.map {
+            it[Keys.noticeTimeoutSpam] ?: NoticeTimeout.DEFAULT_SPAM
+        }
+
+    suspend fun setMessageNoticeTimeout(seconds: Int) {
+        context.dataStore.edit { it[Keys.noticeTimeoutMessages] = NoticeTimeout.sanitize(seconds) }
+    }
+
+    suspend fun setSpamNoticeTimeout(seconds: Int) {
+        context.dataStore.edit { it[Keys.noticeTimeoutSpam] = NoticeTimeout.sanitize(seconds) }
+    }
 
     val spamScanDone: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.spamScanDone] ?: false }

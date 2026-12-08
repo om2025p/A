@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
@@ -125,6 +127,7 @@ object Notifications {
         threadId: Long,
         notificationId: Int = notificationIdFor(threadId, address),
         quiet: Boolean = false,
+        timeoutSeconds: Int = NoticeTimeout.PERSISTENT,
     ): Notification {
         val channel = if (quiet) CHANNEL_MESSAGES_QUIET else CHANNEL_MESSAGES
         val builder = NotificationCompat.Builder(context, channel)
@@ -141,6 +144,8 @@ object Notifications {
         if (name != null) {
             builder.setSubText(PhoneNumbers.toEnglishDigits(address))
         }
+        val timeout = NoticeTimeout.timeoutMillis(timeoutSeconds)
+        if (timeout > 0) builder.setTimeoutAfter(timeout)
         return builder.build()
     }
 
@@ -151,13 +156,23 @@ object Notifications {
         body: String,
         threadId: Long,
         quiet: Boolean = false,
+        timeoutSeconds: Int = NoticeTimeout.PERSISTENT,
     ) {
         val id = notificationIdFor(threadId, address)
         try {
             NotificationManagerCompat.from(context)
-                .notify(id, incoming(context, address, name, body, threadId, id, quiet))
+                .notify(id, incoming(context, address, name, body, threadId, id, quiet, timeoutSeconds))
+            scheduleDismiss(context, id, timeoutSeconds)
         } catch (_: SecurityException) {
         }
+    }
+
+    private fun scheduleDismiss(context: Context, id: Int, timeoutSeconds: Int) {
+        val timeout = NoticeTimeout.timeoutMillis(timeoutSeconds)
+        if (timeout <= 0) return
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching { NotificationManagerCompat.from(context).cancel(id) }
+        }, timeout)
     }
 
     fun cancelForThread(context: Context, threadId: Long, address: String) {
@@ -180,7 +195,7 @@ object Notifications {
         }
     }
 
-    fun showSpamBlocked(context: Context, number: String, reason: String) {
+    fun showSpamBlocked(context: Context, number: String, timeoutSeconds: Int) {
         val undo = Intent(context, ir.imana.messenger.sms.UnblockReceiver::class.java).apply {
             putExtra(ir.imana.messenger.sms.UnblockReceiver.EXTRA_NUMBER, number)
         }
@@ -193,13 +208,14 @@ object Notifications {
         val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_sms)
             .setContentTitle("شمارهٔ تبلیغاتی مسدود شد")
-            .setContentText(PhoneNumbers.toEnglishDigits(number) + " — " + reason)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(PhoneNumbers.toEnglishDigits(number) + " — " + reason))
+            .setContentText(PhoneNumbers.toEnglishDigits(number))
             .setAutoCancel(true)
             .addAction(0, "بازگردانی", undoPending)
             .build()
+        val id = (number.hashCode() and 0xFFFF) + 70_000
         runCatching {
-            NotificationManagerCompat.from(context).notify((number.hashCode() and 0xFFFF) + 70_000, n)
+            NotificationManagerCompat.from(context).notify(id, n)
+            scheduleDismiss(context, id, timeoutSeconds)
         }
     }
 }
