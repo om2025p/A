@@ -180,6 +180,9 @@ class SmsRepository(
     fun conversationsFlow(): Flow<List<Conversation>> = merge(
         triggers(1_200L),
         messageDao.summariesFlow().map { }.catch { },
+        // سنجاق/آرشیو/سکوت/پاپ‌آپ باید بدون انتظار برای پیام تازه دیده شوند.
+        threadFlagDao.all().map { }.catch { },
+        blockedDao.all().map { }.catch { },
     )
         .map { buildConversations() }
         .distinctUntilChanged()

@@ -82,6 +82,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ir.imana.messenger.data.db.BlockedNumber
 import ir.imana.messenger.data.SmsRepository
 import ir.imana.messenger.data.db.ThreadFlag
+import ir.imana.messenger.data.db.withArchive
+import ir.imana.messenger.data.db.withPin
 import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.data.model.MessageHit
 import ir.imana.messenger.di.ServiceLocator
@@ -208,28 +210,14 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     fun togglePin(conversation: Conversation) {
         viewModelScope.launch {
             val current = flagDao.forThread(conversation.threadId)
-            flagDao.upsert(
-                ThreadFlag(
-                    threadId = conversation.threadId,
-                    pinned = !(current?.pinned ?: false),
-                    archived = current?.archived ?: false,
-                    muted = current?.muted ?: false,
-                )
-            )
+            flagDao.upsert(current.withPin(conversation.threadId, !(current?.pinned ?: false)))
         }
     }
 
     fun toggleArchive(conversation: Conversation) {
         viewModelScope.launch {
             val current = flagDao.forThread(conversation.threadId)
-            flagDao.upsert(
-                ThreadFlag(
-                    threadId = conversation.threadId,
-                    pinned = current?.pinned ?: false,
-                    archived = !(current?.archived ?: false),
-                    muted = current?.muted ?: false,
-                )
-            )
+            flagDao.upsert(current.withArchive(conversation.threadId, !(current?.archived ?: false)))
         }
     }
 

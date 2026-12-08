@@ -87,6 +87,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.data.model.OutboxState
 import ir.imana.messenger.data.db.ThreadFlag
+import ir.imana.messenger.data.db.withPopup
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.outbox.ChatSession
 import ir.imana.messenger.outbox.EnqueueResult
@@ -163,15 +164,7 @@ class ChatViewModel(
         viewModelScope.launch {
             val dao = locator.db.threadFlagDao()
             val current = dao.forThread(effectiveThreadId)
-            dao.upsert(
-                ThreadFlag(
-                    threadId = effectiveThreadId,
-                    pinned = current?.pinned ?: false,
-                    archived = current?.archived ?: false,
-                    muted = current?.muted ?: false,
-                    popup = enabled,
-                ),
-            )
+            dao.upsert(current.withPopup(effectiveThreadId, enabled))
         }
     }
 
