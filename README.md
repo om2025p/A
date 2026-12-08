@@ -26,6 +26,7 @@
 | [DATABASE](docs/DATABASE.md) | جداول، فیلدها، مهاجرت‌های Room |
 | [PERMISSIONS](docs/PERMISSIONS.md) | هر مجوز برای چه |
 | [BUILD](docs/BUILD.md) | ساخت، امضا، نسخه‌بندی |
+| [RELEASE](docs/RELEASE.md) | نصب APK، هش فایل و هش گواهی امضا |
 | [TESTING](docs/TESTING.md) | ۱۰۲ تست، چک‌لیست دستی |
 | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | عیب‌یابی کاربر |
 | [CHANGELOG](docs/CHANGELOG.md) | تاریخچه نسخه‌ها |

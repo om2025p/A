@@ -1,0 +1,4 @@
+# پیام‌رسان ایمانا — هش فایل‌های توزیع‌شده
+# بررسی: sha256sum -c SHA256SUMS.txt
+3f4cd2d3201d7eb350070672c5ab873905d174560bcd258a9c91f067dbd38c52  imana-2.2.3.apk
+f3de5a079b8696ca2d44edecfe6327467e4e799102c5bb8990800f222fd467f8  imana-2.2.3-debug.apk

@@ -13,6 +13,7 @@
 | [DATABASE](DATABASE.md) | توسعه‌دهنده | جداول، فیلدها، مهاجرت‌ها |
 | [PERMISSIONS](PERMISSIONS.md) | توسعه‌دهنده و بازبین فروشگاه | هر مجوز چرا لازم است |
 | [BUILD](BUILD.md) | توسعه‌دهنده | ساخت، امضا، نسخه‌بندی |
+| [RELEASE](RELEASE.md) | نصب‌کننده و توسعه‌دهندهٔ بعدی | هش، گواهی امضا، نصب و بازبینی APK |
 | [TESTING](TESTING.md) | توسعه‌دهنده | چه چیزی تست دارد، چه چیزی ندارد |
 | [TROUBLESHOOTING](TROUBLESHOOTING.md) | کاربر | وقتی چیزی کار نمی‌کند |
 | [CHANGELOG](CHANGELOG.md) | همه | تاریخچه نسخه‌ها |
