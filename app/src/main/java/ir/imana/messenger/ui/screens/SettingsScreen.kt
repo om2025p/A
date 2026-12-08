@@ -175,6 +175,38 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val autoBlockSpam: StateFlow<Boolean> = locator.settings.autoBlockSpamEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val protectedKeywords: StateFlow<List<String>> = locator.settings.protectedKeywords
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ir.imana.messenger.util.SpamDetector.DEFAULT_PROTECTED)
+
+    val spamKeywords: StateFlow<List<String>> = locator.settings.spamKeywords
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _scanning = MutableStateFlow(false)
+    val scanning: StateFlow<Boolean> = _scanning
+
+    private val _scanResult = MutableStateFlow<Int?>(null)
+    val scanResult: StateFlow<Int?> = _scanResult
+
+    fun setAutoBlockSpam(enabled: Boolean) = viewModelScope.launch { locator.settings.setAutoBlockSpam(enabled) }
+    fun addProtectedKeyword(keyword: String) = viewModelScope.launch { locator.settings.addProtectedKeyword(keyword) }
+    fun removeProtectedKeyword(keyword: String) = viewModelScope.launch { locator.settings.removeProtectedKeyword(keyword) }
+    fun addSpamKeyword(keyword: String) = viewModelScope.launch { locator.settings.addSpamKeyword(keyword) }
+    fun removeSpamKeyword(keyword: String) = viewModelScope.launch { locator.settings.removeSpamKeyword(keyword) }
+
+    fun scanSpam() {
+        if (_scanning.value) return
+        viewModelScope.launch {
+            _scanning.value = true
+            val count = runCatchingCount { locator.spamBlocker.scanExisting() }
+            _scanResult.value = count
+            locator.settings.markSpamScanDone()
+            _scanning.value = false
+        }
+    }
+
     val popupEnabled: StateFlow<Boolean> = locator.settings.popupEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -815,35 +847,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
 
-            SettingCard(title = "شماره‌های مسدود") {
-                if (blocked.isEmpty()) {
-                    Text(
-                        "هیچ شماره‌ای مسدود نیست",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    blocked.forEach { item ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Filled.Block,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                PhoneNumbers.toEnglishDigits(item.number),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { vm.unblock(item.number) }) { Text("رفع مسدودی") }
-                        }
-                    }
-                }
-            }
+            SpamFilterCard(vm)
+
+            BlockedNumbersCard(vm)
 
             SettingCard(title = "درباره") {
                 Text(
@@ -977,7 +983,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
 }
 
 @Composable
-private fun SettingCard(title: String, content: @Composable () -> Unit) {
+internal fun SettingCard(title: String, content: @Composable () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

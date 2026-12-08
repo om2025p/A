@@ -61,6 +61,10 @@ data class ThreadFlag(
 data class BlockedNumber(
     @PrimaryKey val number: String,
     val createdAt: Long = System.currentTimeMillis(),
+    /** خودکار به‌خاطر تبلیغات مسدود شده است. */
+    val auto: Boolean = false,
+    /** تکه‌ای از متن پیام که باعث مسدودسازی شد. */
+    val reason: String? = null,
 )
 
 @Entity(tableName = "contact_name")

@@ -22,6 +22,7 @@
 | [SMS-ENGINE](docs/SMS-ENGINE.md) | GSM-7/UCS-2، تقسیم، UDH، دو تیک واقعی |
 | [UNDO-SEND](docs/UNDO-SEND.md) | صف پایدار و زمان پشیمانی |
 | [SEARCH](docs/SEARCH.md) | قاعدهٔ «کلمهٔ کامل» |
+| [SPAM](docs/SPAM.md) | فیلتر تبلیغات و زندان مسدودها |
 | [POPUP](docs/POPUP.md) | پاپ‌آپ تمام‌صفحه و مجوزها |
 | [DATABASE](docs/DATABASE.md) | جداول، فیلدها، مهاجرت‌های Room |
 | [PERMISSIONS](docs/PERMISSIONS.md) | هر مجوز برای چه |

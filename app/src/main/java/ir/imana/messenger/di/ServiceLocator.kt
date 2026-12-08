@@ -5,6 +5,7 @@ import ir.imana.messenger.data.ContactsRepository
 import ir.imana.messenger.data.SettingsRepository
 import ir.imana.messenger.data.SmsRepository
 import ir.imana.messenger.data.SmsSync
+import ir.imana.messenger.data.SpamBlocker
 import ir.imana.messenger.data.db.ImanaDatabase
 import ir.imana.messenger.outbox.OutboxManager
 import ir.imana.messenger.sms.SmsSender
@@ -25,6 +26,7 @@ object ServiceLocator {
     val smsRepo: SmsRepository by lazy {
         SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.messageDao(), SmsSync(appContext, db.messageDao()), appScope)
     }
+    val spamBlocker: SpamBlocker by lazy { SpamBlocker(appContext, db, settings, smsRepo) }
     val sender: SmsSender by lazy { SmsSender(appContext) }
     val outbox: OutboxManager by lazy {
         OutboxManager(appContext, db, settings, sender, smsRepo, appScope)

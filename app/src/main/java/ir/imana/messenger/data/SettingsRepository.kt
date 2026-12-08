@@ -1,5 +1,7 @@
 package ir.imana.messenger.data
 
+import ir.imana.messenger.util.SpamDetector
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -24,6 +26,7 @@ class SettingsRepository(private val context: Context) {
         const val POPUP_MANUAL = 0
         val POPUP_CLOSE_OPTIONS = listOf(10, 20, 30, 45, 60, POPUP_MANUAL)
         const val DEFAULT_POPUP_CLOSE = 30
+        const val EMPTY_LIST = "-"
     }
 
     private object Keys {
@@ -40,7 +43,29 @@ class SettingsRepository(private val context: Context) {
         val expandedNodes = stringPreferencesKey("expanded_nodes")
         val popupEnabled = booleanPreferencesKey("popup_enabled")
         val popupClose = intPreferencesKey("popup_close_seconds")
+        val autoBlockSpam = booleanPreferencesKey("auto_block_spam")
+        val protectedKeywords = stringPreferencesKey("protected_keywords")
+        val spamKeywords = stringPreferencesKey("spam_keywords")
+        val spamScanDone = booleanPreferencesKey("spam_scan_done")
     }
+
+    val autoBlockSpamEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.autoBlockSpam] ?: true }
+
+    val protectedKeywords: Flow<List<String>> =
+        context.dataStore.data.map { prefs ->
+            val raw = prefs[Keys.protectedKeywords] ?: return@map SpamDetector.DEFAULT_PROTECTED
+            if (raw == EMPTY_LIST) emptyList() else raw.split(",").filter { it.isNotBlank() }
+        }
+
+    val spamKeywords: Flow<List<String>> =
+        context.dataStore.data.map { prefs ->
+            val raw = prefs[Keys.spamKeywords] ?: return@map emptyList<String>()
+            if (raw == EMPTY_LIST) emptyList() else raw.split(",").filter { it.isNotBlank() }
+        }
+
+    val spamScanDone: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.spamScanDone] ?: false }
 
     val undoDelaySeconds: Flow<Int> =
         context.dataStore.data.map { it[Keys.undoDelay] ?: DEFAULT_UNDO }
@@ -92,6 +117,43 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.data.map { it[Keys.defaultSubId] ?: -1 }
 
     suspend fun undoDelayOnce(): Int = undoDelaySeconds.first()
+
+    suspend fun setAutoBlockSpam(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.autoBlockSpam] = enabled }
+    }
+
+    suspend fun addProtectedKeyword(keyword: String) {
+        val clean = keyword.trim().replace(",", " ")
+        if (clean.isEmpty()) return
+        val current = protectedKeywords.first()
+        if (current.any { it.equals(clean, ignoreCase = true) }) return
+        writeList(Keys.protectedKeywords, current + clean)
+    }
+
+    suspend fun removeProtectedKeyword(keyword: String) {
+        writeList(Keys.protectedKeywords, protectedKeywords.first().filterNot { it == keyword })
+    }
+
+    suspend fun addSpamKeyword(keyword: String) {
+        val clean = keyword.trim().replace(",", " ")
+        if (clean.isEmpty()) return
+        val current = spamKeywords.first()
+        if (current.any { it.equals(clean, ignoreCase = true) }) return
+        writeList(Keys.spamKeywords, current + clean)
+    }
+
+    suspend fun removeSpamKeyword(keyword: String) {
+        writeList(Keys.spamKeywords, spamKeywords.first().filterNot { it == keyword })
+    }
+
+    suspend fun markSpamScanDone() {
+        context.dataStore.edit { it[Keys.spamScanDone] = true }
+    }
+
+    private suspend fun writeList(key: Preferences.Key<String>, values: List<String>) {
+        val csv = if (values.isEmpty()) EMPTY_LIST else values.joinToString(",")
+        context.dataStore.edit { it[key] = csv }
+    }
 
     suspend fun setUndoDelay(seconds: Int) {
         context.dataStore.edit { it[Keys.undoDelay] = seconds.coerceIn(0, 600) }

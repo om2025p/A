@@ -179,4 +179,27 @@ object Notifications {
         } catch (_: SecurityException) {
         }
     }
+
+    fun showSpamBlocked(context: Context, number: String, reason: String) {
+        val undo = Intent(context, ir.imana.messenger.sms.UnblockReceiver::class.java).apply {
+            putExtra(ir.imana.messenger.sms.UnblockReceiver.EXTRA_NUMBER, number)
+        }
+        val undoPending = PendingIntent.getBroadcast(
+            context,
+            number.hashCode(),
+            undo,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentTitle("شمارهٔ تبلیغاتی مسدود شد")
+            .setContentText(PhoneNumbers.toEnglishDigits(number) + " — " + reason)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(PhoneNumbers.toEnglishDigits(number) + " — " + reason))
+            .setAutoCancel(true)
+            .addAction(0, "بازگردانی", undoPending)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify((number.hashCode() and 0xFFFF) + 70_000, n)
+        }
+    }
 }

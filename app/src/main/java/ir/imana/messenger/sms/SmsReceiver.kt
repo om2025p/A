@@ -47,6 +47,8 @@ class SmsReceiver : BroadcastReceiver() {
                 grouped.forEach { (address, bodyBuilder) ->
                     if (locator.smsRepo.isBlocked(address)) return@forEach
                     val body = bodyBuilder.toString()
+                    // تبلیغ با الگوی «لغو ۱۱» و بدون کلیدواژهٔ سپر: نه ذخیره، نه اعلان.
+                    if (locator.spamBlocker.handleIncoming(address, body)) return@forEach
                     val date = System.currentTimeMillis()
                     locator.smsRepo.insertIncoming(address, body, date, subscriptionId)
 

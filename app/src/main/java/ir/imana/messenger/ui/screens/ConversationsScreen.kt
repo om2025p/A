@@ -124,7 +124,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
             if (draft.isNullOrBlank()) c else c.copy(draft = draft)
         }
         val normalized = q.trim()
-        list.filter { it.archived == archived }
+        list.filter { it.archived == archived && !it.blocked }
             .filter { c ->
                 normalized.isEmpty() ||
                     c.title.contains(normalized, ignoreCase = true) ||
