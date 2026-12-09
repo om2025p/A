@@ -377,6 +377,7 @@ async function renderContent(contentId, version = null) {
       h("span", { class: "badge kind", text: KIND_FA[doc.kind] || doc.kind }),
       h("span", { class: `badge status-${doc.status}`, text: STATUS_FA[doc.status] || doc.status }),
       h("span", { class: "badge", text: `نسخه ${doc.version || 1}` }),
+      doc.meta && doc.meta.translated_from ? h("span", { class: "badge", text: "ترجمهٔ آزاد" }) : null,
       h("span", { class: "badge", text: formatDate(doc.updated_at) })
     )
   );
@@ -532,6 +533,14 @@ function buildToolbar(doc) {
         onclick: () => document.getElementById("notes")?.scrollIntoView({ behavior: "smooth" }),
       },
       "یادداشت"
+    ),
+    h(
+      "button",
+      {
+        class: "tool-btn",
+        onclick: () => openTranslateDialog(doc),
+      },
+      doc.meta && doc.meta.translated_from ? "بازبینی ترجمه" : "ترجمه با دستیار"
     )
   );
 
@@ -1119,11 +1128,132 @@ async function openStatus() {
   }
 }
 
+/* ---------------- translation dialog ---------------- */
+
+function translationSource(doc) {
+  const source = (doc.sources || [])[0];
+  return source && source.url ? `${source.title} — ${source.url}` : "منبع اصلی در سند ثبت نشده است.";
+}
+
+function translationPrompt(doc) {
+  const translated = Boolean(doc.meta && doc.meta.translated_from);
+  const task = translated
+    ? "ترجمهٔ فارسی موجود را با متن اصلی مقایسه کن، خطاها و ناهمواری‌ها را اصلاح کن و نسخهٔ روان‌تری بساز. لحن و ساختار مقاله حفظ شود."
+    : "متن اصلی را به فارسی روان، دقیق و طبیعی ترجمه کن. ترجمه نباید ماشینی یا تحت‌اللفظی باشد و باید برای خوانندهٔ فارسی‌زبان قابل فهم باشد.";
+  return [
+    task,
+    "",
+    `عنوان: ${doc.title}`,
+    `شناسهٔ محتوا: ${doc.id}`,
+    `منبع اصلی: ${translationSource(doc)}`,
+    "",
+    "الزامات:",
+    "- ادعاهای متافیزیکی را به‌عنوان دیدگاه نویسنده منتقل کن، نه واقعیت علمی تأییدشده.",
+    "- منابع، نقل‌قول‌ها و نام‌های خاص را حفظ کن.",
+    "- خروجی را به‌صورت JSON مطابق قرارداد پنل بده: kind=article، blocks (heading/paragraph/callout/table/glossary)، sources، meta.translated_from.",
+    "- برای انتشار دوباره از همان شناسهٔ محتوا استفاده کن تا لینک و تاریخچه حفظ شود.",
+  ].join("\n");
+}
+
+async function openTranslateDialog(doc) {
+  const modal = $("#translateModal");
+  const body = $("#translateBody");
+  modal.hidden = false;
+  body.replaceChildren(h("div", { class: "loading" }, "در حال بررسی وضعیت ترجمه…"));
+
+  let capability = null;
+  try {
+    const data = await api("/api/status");
+    capability = (data.capabilities || []).find((item) => item.id === "translation") || null;
+  } catch (_) {
+    capability = null;
+  }
+
+  body.replaceChildren();
+  const translated = Boolean(doc.meta && doc.meta.translated_from);
+  body.append(
+    h(
+      "p",
+      { class: "translate-note" },
+      translated
+        ? `این محتوا از ${doc.meta.translated_from === "en" ? "انگلیسی" : doc.meta.translated_from} ترجمه شده است. ${doc.meta.translator ? `مترجم: ${doc.meta.translator}. ` : ""}${doc.meta.translation_note || ""}`
+        : "برای ترجمهٔ روان، درخواست آمادهٔ زیر را کپی کنید و در چت دستیار بفرستید. عامل متن اصلی را می‌خواند، ترجمه می‌کند و خروجی را دوباره در همین پنل منتشر می‌کند."
+    )
+  );
+  if (capability && !capability.enabled) {
+    body.append(h("p", { class: "translate-note", text: `آداپتور ترجمهٔ خودکار: ${capability.reason}` }));
+  }
+
+  const prompt = h("textarea", { class: "translate-prompt", readonly: true, "aria-label": "درخواست ترجمه" });
+  prompt.value = translationPrompt(doc);
+  body.append(prompt);
+  body.append(
+    h(
+      "div",
+      { class: "translate-actions" },
+      h("button", { class: "tool-btn", onclick: () => copyText(prompt.value, "درخواست ترجمه کپی شد") }, "کپی درخواست"),
+      translated
+        ? h("button", { class: "tool-btn", onclick: () => copyText(articlePlainText(), "متن فارسی کپی شد") }, "کپی متن فارسی")
+        : null,
+      (doc.sources || [])[0] && doc.sources[0].url
+        ? h("a", { class: "tool-btn", href: doc.sources[0].url, target: "_blank", rel: "noopener" }, "باز کردن منبع")
+        : null
+    )
+  );
+
+  if (capability && capability.enabled) {
+    body.append(h("h3", { text: "ترجمهٔ متن کوتاه با آداپتور" }));
+    const excerpt = h("textarea", {
+      class: "translate-prompt",
+      placeholder: "متن انگلیسی را برای ترجمهٔ سریع اینجا بگذارید…",
+      "aria-label": "متن برای ترجمه",
+    });
+    const result = h("div", { class: "translate-result", hidden: true });
+    body.append(
+      excerpt,
+      h(
+        "div",
+        { class: "translate-actions" },
+        h(
+          "button",
+          {
+            class: "tool-btn",
+            onclick: async () => {
+              const text = excerpt.value.trim();
+              if (!text) {
+                toast("متنی برای ترجمه وارد نشده است");
+                return;
+              }
+              result.hidden = false;
+              result.textContent = "در حال ترجمه…";
+              try {
+                const data = await api("/api/translate", {
+                  method: "POST",
+                  body: JSON.stringify({ text, source_lang: "en", target_lang: "fa" }),
+                });
+                result.textContent = data.translation || "پاسخی دریافت نشد";
+              } catch (error) {
+                result.textContent = `ترجمه ناموفق بود: ${error.message}`;
+              }
+            },
+          },
+          "ترجمهٔ متن"
+        )
+      ),
+      result
+    );
+  }
+}
+
 /* ---------------- boot ---------------- */
 
 $("#printBtn").addEventListener("click", () => window.print());
 $("#statusBtn").addEventListener("click", openStatus);
 $("#statusClose").addEventListener("click", () => { $("#statusModal").hidden = true; });
+$("#translateClose").addEventListener("click", () => { $("#translateModal").hidden = true; });
+$("#translateModal").addEventListener("click", (event) => {
+  if (event.target.id === "translateModal") $("#translateModal").hidden = true;
+});
 $("#menuBtn").addEventListener("click", () => document.body.classList.toggle("nav-open"));
 $("#libraryBtn").addEventListener("click", () => navigate("/library"));
 $("#lightboxClose").addEventListener("click", () => { $("#lightbox").hidden = true; });
@@ -1134,6 +1264,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     $("#lightbox").hidden = true;
     $("#statusModal").hidden = true;
+    $("#translateModal").hidden = true;
     document.body.classList.remove("nav-open");
   }
 });

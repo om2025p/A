@@ -32,6 +32,12 @@ five demo documents.
   render `.unverified-badge` instead of claiming verification.
 - The status endpoint may report a provider unavailable; the UI must show the
   reason and must not substitute mock data.
+- Translation is never silent. `openTranslateDialog` exposes a copyable brief;
+  the conversation agent translates and republishes with the same content id.
+  `meta.translated_from` must be set, and the opening callout must say the
+  translation is unofficial and link the original.
+- Live content lives in `data/panel.db`, which is ignored by git. Seed data is
+  reproducible from public APIs; published user content is not.
 
 ## Print / PDF
 

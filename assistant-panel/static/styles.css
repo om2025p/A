@@ -591,6 +591,31 @@ p:hover .copy-btn, li:hover .copy-btn, .table-wrap:hover .copy-btn { opacity: 1;
 .dot.bad { background: var(--red); }
 .dot.off { background: var(--faint); }
 .status-row .reason { color: var(--faint); font-size: 12px; margin-inline-start: auto; text-align: end; max-width: 60%; }
+.translate-note { font-size: 13px; color: var(--muted); line-height: 1.9; margin: 0 0 12px; }
+.translate-prompt {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  background: #0d0f12;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.9;
+  padding: 10px 12px;
+}
+.translate-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.translate-result {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13.5px;
+  line-height: 1.95;
+  white-space: pre-wrap;
+}
 .toast {
   position: fixed;
   bottom: 26px;
