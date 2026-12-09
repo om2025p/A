@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <title>پنل دانش — دستیار دومحیطی</title>
+  <link rel="stylesheet" href="/static/styles.css?v=45" />
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn" id="menuBtn" aria-label="فهرست">☰</button>
+    <a class="brand" href="/" data-nav>
+      <span class="brand-mark">◈</span>
+      <span>پنل دانش</span>
+    </a>
+    <div class="topbar-actions">
+      <button class="ghost-btn" id="statusBtn">وضعیت سرویس‌ها</button>
+      <button class="ghost-btn" id="printBtn">چاپ / PDF</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-title">مکالمه‌ها</div>
+        <nav id="conversationList" class="conversation-list"></nav>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-title">کتابخانه مطالعاتی</div>
+        <button class="link-btn" id="libraryBtn">نمایش کتاب‌ها و پژوهش‌های کتاب</button>
+      </div>
+      <div class="sidebar-note">
+        چت برای گفت‌وگو است؛ این پنل برای گسترش دانش و نمایش محتوا.
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <div class="loading">در حال بارگذاری…</div>
+    </main>
+
+    <aside class="toc-panel" id="tocPanel">
+      <div class="toc-title">فهرست مطالب</div>
+      <nav id="toc" class="toc"></nav>
+      <div class="sidebar-note">یادداشت‌ها در پایان هر محتوا ذخیره می‌شوند.</div>
+    </aside>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button class="lightbox-close" id="lightboxClose" aria-label="بستن">×</button>
+    <figure class="lightbox-figure">
+      <img id="lightboxImg" alt="" />
+      <figcaption id="lightboxCaption"></figcaption>
+    </figure>
+  </div>
+
+  <div class="modal" id="statusModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>وضعیت واقعی سرویس‌ها</h2>
+        <button class="icon-btn" id="statusClose" aria-label="بستن">×</button>
+      </div>
+      <div id="statusBody" class="modal-body"><div class="loading">در حال بررسی…</div></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="/static/app.js?v=45"></script>
+</body>
+</html>

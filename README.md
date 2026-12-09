@@ -35,6 +35,21 @@
 
 ---
 
+## پنل دانش (محیط دوم دستیار)
+
+علاوه بر اپ پیام‌رسان، پوشهٔ [`assistant-panel/`](assistant-panel/README.md) یک برنامهٔ وب مستقل برای نمایش محتوای سنگین گفت‌وگو است: مقالهٔ چندبخشی، تصویر با منبع، گالری، جدول، نمودار، ترجمهٔ دوزبانه، پژوهش کتاب و یادداشت. این بخش کاملاً مستقل است و کد اندروید را تغییر نمی‌دهد.
+
+```bash
+cd assistant-panel
+pip install -r requirements.txt
+python -m panel.seed
+python -m uvicorn panel.app:app --host 0.0.0.0 --port 12000
+```
+
+طرح فنی و مرزهای واقعی: [`assistant-panel/docs/PLAN.md`](assistant-panel/docs/PLAN.md)
+
+---
+
 ## امکانات
 
 | قابلیت | وضعیت |
