@@ -396,7 +396,10 @@ figcaption { font-size: 12.5px; color: var(--muted); margin-top: 8px; line-heigh
 .gallery .attribution { margin: 0 8px 8px; }
 
 .diagram { background: #0f1216; border: 1px solid var(--border); border-radius: 12px; padding: 14px; overflow-x: auto; }
-.diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.diagram svg { display: block; width: 100%; max-width: 100%; height: auto; margin: 0 auto; }
+@media (max-width: 640px) {
+  .diagram svg { min-width: 560px; }
+}
 .diagram-note { font-size: 11.5px; color: var(--faint); margin-top: 8px; }
 
 .bilingual { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin: 18px 0; }
@@ -759,4 +762,5 @@ select {
   .diagram svg text { fill: #111 !important; }
   .diagram svg line { stroke: #333 !important; }
   .diagram svg path { fill: #333 !important; }
+  .diagram svg path[fill="none"] { fill: none !important; }
 }

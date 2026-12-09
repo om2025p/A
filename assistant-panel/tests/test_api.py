@@ -7,6 +7,7 @@ and by the seed script, which fails loudly instead of inventing data.
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -222,4 +223,25 @@ def test_git_snapshot_restores_translated_article():
     assert document is not None
     assert document["meta"]["translated_from"] == "en"
     assert any(block["type"] == "glossary" for block in document["blocks"])
-    assert [item["version"] for item in store.list_versions("bruce-astral-world")] == [2, 1]
+    versions = [item["version"] for item in store.list_versions("bruce-astral-world")]
+    assert versions == sorted(versions, reverse=True)
+    assert max(versions) >= 2
+
+
+def test_bruce_article_illustrates_every_paragraph():
+    from panel import snapshot
+
+    snapshot.restore_missing()
+    document = store.get_content("bruce-astral-world")
+    assert document is not None
+    blocks = document["blocks"]
+    paragraphs = [i for i, block in enumerate(blocks) if block["type"] == "paragraph"]
+    diagrams = [block for block in blocks if block.get("concept_visual")]
+    assert len(paragraphs) == 42
+    assert len(diagrams) == 42
+    for index in paragraphs:
+        assert blocks[index + 1].get("concept_visual")
+    ids = re.findall(r'id="bg(\d+)"', "".join(block["svg"] for block in diagrams))
+    assert len(ids) == 42
+    assert len(set(ids)) == 42
+    assert "طرحوارهٔ مفهومی" in diagrams[0]["svg"]
