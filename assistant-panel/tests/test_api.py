@@ -236,14 +236,66 @@ def test_bruce_article_illustrates_every_paragraph():
     assert document is not None
     blocks = document["blocks"]
     paragraphs = [i for i, block in enumerate(blocks) if block["type"] == "paragraph"]
-    diagrams = [block for block in blocks if block.get("concept_visual")]
+    images = [block for block in blocks if block["type"] == "image"]
     assert len(paragraphs) == 42
-    assert len(diagrams) == 42
+    assert len(images) == 42
     for index in paragraphs:
-        assert blocks[index + 1].get("concept_visual")
-    ids = re.findall(r'id="bg(\d+)"', "".join(block["svg"] for block in diagrams))
-    assert len(ids) == 42
-    assert len(set(ids)) == 42
-    assert "طرحوارهٔ مفهومی" in diagrams[0]["svg"]
-    assert all(block.get("svg_mobile") for block in diagrams)
-    assert 'viewBox="0 0 360 300"' in diagrams[0]["svg_mobile"]
+        assert blocks[index + 1]["type"] == "image"
+        assert blocks[index + 1]["image"]["compact"] is True
+        assert blocks[index + 1]["image"]["source_url"].startswith("http")
+    assert any(block["image"]["animated"] for block in images)
+    assert all(block["image"]["alt"] for block in images)
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_bruce_image_manifest_has_provenance_for_every_paragraph():
+    images = __import__("json").loads((ROOT / "content" / "bruce_images.json").read_text(encoding="utf-8"))
+    assert len(images) == 42
+    assert len({item["slug"] for item in images}) == 42
+    assert sum(1 for item in images if item["animated"]) >= 6
+    for item in images:
+        assert item["file"].startswith("/static/media/bruce/")
+        assert item["title"] and item["author"] and item["license"]
+        assert item["page_url"].startswith("http")
+        assert item["source_url"].startswith("http")
+        assert item["verified"] is True
+        assert item["alt"]
+        path = ROOT / item["file"].lstrip("/")
+        assert path.is_file(), item["file"]
+        assert path.stat().st_size > 500
+
+
+def test_source_article_images_replaces_diagrams_and_keeps_paragraph_order():
+    from tools.source_article_images import build
+
+    images = __import__("json").loads((ROOT / "content" / "bruce_images.json").read_text(encoding="utf-8"))
+    blocks = [{"type": "callout", "variant": "hypothesis", "text": "ادعا. تصویرهای این نسخه قدیمی‌اند."}]
+    blocks += [{"type": "heading", "level": 2, "text": f"بخش {i}", "id": f"h-{i}"} for i in range(1, 4)]
+    for i in range(42):
+        blocks.append({"type": "paragraph", "text": f"پاراگراف {i + 1}"})
+        blocks.append({"type": "diagram", "concept_visual": True, "svg": "<svg/>"})
+    out = build({"id": "x", "blocks": blocks}, images)
+    assert sum(1 for b in out["blocks"] if b["type"] == "image") == 42
+    assert sum(1 for b in out["blocks"] if b["type"] == "diagram") == 0
+    first_image = next(i for i, b in enumerate(out["blocks"]) if b["type"] == "image")
+    assert out["blocks"][first_image]["image"]["animated"] is False
+    assert "تصویرهای این نسخه" in out["blocks"][0]["text"]
+    assert "Wikimedia Commons" in out["blocks"][0]["text"]
+
+
+def test_image_ref_accepts_sourced_media_fields():
+    from panel.models import ImageRef
+
+    ref = ImageRef(
+        url="/static/media/bruce/01-astral-body.jpg",
+        source_url="https://example.org/original.jpg",
+        page_url="https://example.org/page",
+        author="Author",
+        license="CC BY 4.0",
+        alt="توضیح",
+        animated=True,
+        compact=True,
+    )
+    assert ref.animated and ref.compact and ref.source_url.endswith(".jpg")

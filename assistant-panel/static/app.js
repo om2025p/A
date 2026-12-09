@@ -751,23 +751,7 @@ function renderBlock(block, doc) {
   }
 }
 
-function figureFor(image, caption) {
-  const fig = h("figure", { class: "block-image" });
-  if (image.url) {
-    const img = h("img", {
-      src: image.thumb_url || image.url,
-      alt: image.title || caption || "تصویر",
-      loading: "lazy",
-      dataset: { full: image.url, caption: caption || image.title || "" },
-    });
-    fig.append(img);
-  }
-  const cap = h("figcaption");
-  cap.append(h("span", { text: caption || image.title || "" }));
-  if (image.kind === "generated") cap.append(h("span", { class: "generated-tag", text: "تولیدشده با هوش مصنوعی" }));
-  if (image.kind !== "generated" && !image.verified) cap.append(h("span", { class: "unverified-badge", text: "تأیید نشده" }));
-  fig.append(cap);
-
+function attributionList(image) {
   const dl = h("dl", { class: "attribution" });
   const rows = [
     ["عنوان", image.title],
@@ -790,13 +774,48 @@ function figureFor(image, caption) {
     if (label === "یادداشت" && !image.verified) dd.classList.add("unverified");
     dl.append(h("dt", { text: label }), dd);
   }
-  if (image.page_url) {
-    dl.append(h("dt", { text: "نشانی تصویر" }), h("dd", {}, h("a", { href: image.url, target: "_blank", rel: "noopener", text: "فایل اصلی" })));
+  if (image.source_url) {
+    dl.append(
+      h("dt", { text: "فایل اصلی" }),
+      h("dd", {}, h("a", { href: image.source_url, target: "_blank", rel: "noopener", text: "مشاهده در منبع" })),
+    );
   }
-  fig.append(dl);
-  return fig;
+  return dl;
 }
 
+function figureFor(image, caption) {
+  const fig = h("figure", { class: `block-image${image.compact ? " compact" : ""}` });
+  if (image.url) {
+    const img = h("img", {
+      src: image.thumb_url || image.url,
+      alt: image.alt || image.title || caption || "تصویر",
+      loading: "lazy",
+      dataset: { full: image.url, caption: caption || image.title || "" },
+    });
+    fig.append(img);
+  }
+  const cap = h("figcaption");
+  cap.append(h("span", { text: caption || image.title || "" }));
+  if (image.animated) cap.append(h("span", { class: "animated-tag", text: "GIF متحرک" }));
+  if (image.kind === "generated") cap.append(h("span", { class: "generated-tag", text: "تولیدشده با هوش مصنوعی" }));
+  if (image.kind !== "generated" && !image.verified) cap.append(h("span", { class: "unverified-badge", text: "تأیید نشده" }));
+  fig.append(cap);
+
+  const attribution = attributionList(image);
+  if (image.compact) {
+    const credit = h("div", { class: "credit-line" });
+    credit.append(h("span", { text: "تصویر: " }));
+    const bits = [image.author, image.license, image.site].filter(Boolean);
+    credit.append(h("span", { text: bits.join(" · ") || "منبع نامشخص" }));
+    fig.append(credit);
+    const details = h("details", { class: "credit-details" });
+    details.append(h("summary", { text: "منبع و مجوز" }), attribution);
+    fig.append(details);
+  } else {
+    fig.append(attribution);
+  }
+  return fig;
+}
 function buildSourcesSection(sources, extraClass = "", withTitle = true) {
   const section = h("section", { class: `block-sources ${extraClass}`.trim() });
   if (withTitle) section.append(h("h2", { text: "منابع" }));

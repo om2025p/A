@@ -42,6 +42,7 @@ class ImageRef(BaseModel):
     title: str = ""
     url: str = ""
     thumb_url: str = ""
+    source_url: str = ""
     page_url: str = ""
     site: str = ""
     author: str = ""
@@ -50,6 +51,9 @@ class ImageRef(BaseModel):
     retrieved_at: str = ""
     verified: bool = False
     note: str = ""
+    alt: str = ""
+    animated: bool = False
+    compact: bool = False
 
 
 def normalize_image(data: dict[str, Any]) -> dict[str, Any]:
