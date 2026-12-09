@@ -1,0 +1,153 @@
+# Private Media Browser
+
+مرورگر اندرویدی اختصاصی برای `kir2kos.net` با تمرکز روی سه چیز: اسکرول روان، مصرف حافظهٔ کم، و حذف تبلیغ/پاپ‌آپ.
+
+این برنامه یک «پوستهٔ اندرویدی» است، نه یک وب‌سایت داخل WebView: نوار ابزار، گالری بومی، پخش‌کنندهٔ بومی و تنظیمات، همه کد اندروید هستند.
+
+---
+
+## ۱. وضعیت واقعی ساخت
+
+| مورد | مسیر | اندازه |
+|---|---|---|
+| APK دیباگ | `app/build/outputs/apk/debug/app-debug.apk` | ۲۰٫۸ MB |
+| APK ریلیز (امضا‌شده، R8) | `app/build/outputs/apk/release/app-release.apk` | ۲٫۳ MB |
+| AAB ریلیز | `app/build/outputs/bundle/release/app-release.aab` | ۵٫۵ MB |
+
+- ۱۷ تست واحد JVM: همه پاس.
+- `lintVitalRelease`: پاس.
+- حداقل اندروید: 7.0 (API 24) — هدف: API 35.
+
+اعداد بالا از خروجی همین مخزن گرفته شده‌اند؛ هیچ عدد ساختگی در این سند نیست.
+
+---
+
+## ۲. نقشهٔ سایت: کدام بخش تصویر است و کدام ویدیو
+
+جزئیات کامل و اندازه‌گیری‌ها در [`docs/SITE-MAP.md`](docs/SITE-MAP.md).
+
+خلاصه:
+
+| نوع | صفحه | منبع داده |
+|---|---|---|
+| گالری تصاویر | `/iranian-sexy-images-gallery/` | `GET /wp-json/k2k/v1/photos?page=N&pageSize=120&sort=newest` |
+| تصویر تکی | `/photo/<slug>/` | فایل در `/gallery/Organized_Gallery/Batch_N/` |
+| گالری ویدیو (شبکه) | `/لیست-ویدئوهای-سکسی-ایرانی/` | `GET /wp-json/k2k/v1/grid-page/latest/all/{limit}/{page}` |
+| ریلز (ویدیو کوتاه) | `/reels` | `GET /wp-content/uploads/bokon-shorts-latest-live.json` |
+| ویدیوی تکی | `/video/<slug>/` | `dl.bokon.to/<uuid>/play_{240..1280}p.mp4` |
+
+بخش «داستان‌ها» (`/لیست-داستان-های-سکسی/`) متن است، نه رسانه؛ در برنامه نمایش داده نمی‌شود.
+
+---
+
+## ۳. معماری
+
+```
+app/src/main/java/app/privatemedia/browser/
+├── PmbApp.kt                 Application: OkHttp، DataStore، AdBlock، Coil
+├── MainActivity.kt           تنها Activity (Compose)
+├── core/
+│   ├── Settings.kt           تنظیمات با DataStore
+│   ├── Net.kt                OkHttp مشترک + کش HTTP ۱۰۰MB
+│   ├── AdBlockEngine.kt      تطبیق دامنه/مسیر + allowlist
+│   ├── BlockStats.kt         شمارندهٔ تبلیغ/ردیاب/پاپ‌آپ
+│   ├── MediaUrlRewriter.kt   بازنویسی تصویر به CDN resize سایت
+│   └── HtmlText.kt           پاک‌سازی HTML + استخراج متادیتای ویدیو
+├── web/
+│   ├── WebShell.kt           WebView، WebViewClient، ChromeClient، تمام‌صفحه
+│   └── PageScripts.kt        JS تزریقی (lazy-load، آزادسازی، حفظ اسکرول)
+├── gallery/
+│   ├── GalleryApi.kt         فید REST عکس
+│   └── GalleryScreen.kt      شبکه + نمایش تمام‌صفحه + زوم
+├── video/
+│   ├── VideoApi.kt           فید شبکه + کش ریلز + resolve صفحهٔ ویدیو
+│   └── VideoScreen.kt        شبکه + پخش‌کنندهٔ Media3
+└── ui/
+    ├── AppRoot.kt            ناوبری، گیت سنی، چرخهٔ عمر WebView
+    ├── Theme.kt              تم تیره
+    ├── SettingsScreen.kt     تنظیمات + آمار واقعی حافظه
+    └── DownloadsScreen.kt    DownloadManager
+```
+
+جریان داده:
+
+```
+REST (OkHttp, IO) ──► پارس kotlinx.serialization ──► State کامپوز ──► LazyGrid
+                                                        │
+                                          کلیک ──► Dialog تمام‌صفحه
+                                                     ├─ عکس: Coil + زوم/سوایپ
+                                                     └─ ویدیو: resolve + Media3
+```
+
+WebView فقط برای صفحهٔ سایت استفاده می‌شود و در تمام مدت جلسه attach می‌ماند (سوئیچ تب باعث reload نمی‌شود).
+
+---
+
+## ۴. بهینه‌سازی‌هایی که واقعاً اعمال شده‌اند
+
+| مشکل | راه‌حل در کد |
+|---|---|
+| اسکرول تکه‌تکه | `hardwareAccelerated` + `LAYER_TYPE_HARDWARE` + `content-visibility:auto` روی کارت‌های گالری |
+| دانلود تصاویر تمام‌اندازه | بازنویسی `src` تصاویر سایت به `/cdn-cgi/image/width=W,quality=70` (همان CDN خود سایت) |
+| حافظهٔ Decode زیاد | `IntersectionObserver` تصاویر دور از دید را به GIF شفاف برمی‌گرداند و هنگام نزدیک‌شدن بازمی‌گرداند |
+| بارگذاری هم‌زمان زیاد | `loading=lazy` + `decoding=async` + بارگذاری صفحه‌به‌صفحه (۶۰ عکس در هر صفحه) |
+| WebView تکراری | یک نمونهٔ سراسری، بدون ساخت مجدد در سوئیچ تب |
+| پاپ‌آپ | `window.open` خنثی، `setSupportMultipleWindows(false)`، `onCreateWindow=false`، مسدودسازی ناوبری تبلیغاتی |
+| موقعیت اسکرول | ذخیره در `onPause`/قبل از back، بازگردانی با ۱۲ تلاش ۱۴۰ms |
+| ویدیوی خارج از دید | `IntersectionObserver` ویدیوهای خارج از دید را pause می‌کند |
+| کش | HTTP ۱۰۰MB + تصویر ۱۵۰MB + محدودیت حافظهٔ Coil ۲۰٪ RAM |
+| اینترنت ضعیف | timeout کوتاه، پیام خطای فارسی، دکمهٔ تلاش مجدد، کش صفحه‌های دیده‌شده |
+
+هیچ‌کدام از این‌ها محتوای اصلی سایت را حذف یا جایگزین نمی‌کند: نسخهٔ اصلی تصویر همیشه در نمایش تمام‌صفحه بارگذاری می‌شود.
+
+---
+
+## ۵. AdBlock
+
+- دو فهرست داخلی: `assets/adblock_ads.txt` و `assets/adblock_trackers.txt` (تطبیق پسوند دامنه + چند قاعدهٔ مسیر).
+- allowlist سخت‌گیرانه: `kir2kos.net`, `dl.bokon.to`, `cdnjs.cloudflare.com`, `s.w.org`, `fonts.*` هرگز مسدود نمی‌شوند.
+- مسدودسازی در `shouldInterceptRequest` (فقط زیرمنبع، نه صفحهٔ اصلی) و `shouldOverrideUrlLoading` (پاپ‌آپ/ریدایرکت).
+- شمارندهٔ واقعی در `BlockStats` و نمایش در نوار بالا و تنظیمات.
+- به‌روزرسانی فهرست از یک URL متنی در تنظیمات.
+
+---
+
+## ۶. حریم خصوصی
+
+- بدون analytics، بدون ارسال تاریخچه، بدون WebView JavaScript Bridge.
+- `allowFileAccess=false`، `allowContentAccess=false`، `mixedContentMode=NEVER_ALLOW`، `usesCleartextTraffic=false`.
+- پشتیبان‌گیری ابری غیرفعال (`allowBackup=false` + قواعد استخراج داده).
+- گیت سنی ۱۸+ در اولین اجرا.
+
+---
+
+## ۷. ساخت
+
+```bash
+export JAVA_HOME=/path/to/jdk21
+export ANDROID_HOME=/path/to/android-sdk
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+./gradlew :app:assembleDebug          # APK دیباگ
+./gradlew :app:testDebugUnitTest      # ۱۷ تست
+./gradlew :app:assembleRelease :app:bundleRelease
+```
+
+امضای ریلیز از `keystore.properties` یا متغیرهای محیطی خوانده می‌شود:
+
+```bash
+PMB_STORE_FILE=keystore/release.jks \
+PMB_STORE_PASS=... PMB_KEY_ALIAS=pmb PMB_KEY_PASS=... \
+./gradlew :app:assembleRelease
+```
+
+---
+
+## ۸. مستندات
+
+- [`docs/INSTALL.md`](docs/INSTALL.md) — نصب
+- [`docs/SETTINGS.md`](docs/SETTINGS.md) — تنظیمات
+- [`docs/SITE-MAP.md`](docs/SITE-MAP.md) — تحلیل سایت
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — معماری فنی
+- [`docs/TEST-REPORT.md`](docs/TEST-REPORT.md) — گزارش تست
+- [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) — محدودیت‌های شناخته‌شده

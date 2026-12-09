@@ -1,0 +1,84 @@
+# معماری فنی
+
+## ۱. تصمیم‌های اصلی
+
+| تصمیم | دلیل |
+|---|---|
+| یک `Activity` + Compose | ساده، کم‌مصرف، بدون Fragment transaction |
+| یک `WebView` سراسری که هرگز detach نمی‌شود | هر detach/re-attach یعنی از دست رفتن DOM و reload کامل |
+| دو مسیر دادهٔ جدا | گالری/ویدیو از REST می‌خوانند، نه از DOM؛ سریع‌تر و مقاوم‌تر به تغییر قالب |
+| Media3 برای ویدیو | کنترل کیفیت، خطا و چرخهٔ عمر بهتر از `<video>` داخل WebView |
+| Coil 3 با OkHttp مشترک | همان کش HTTP و همان UA، بدون دوبرابر کردن اتصال‌ها |
+| بدون JS Bridge | سطح حملهٔ صفر بین محتوای وب و کد بومی |
+
+## ۲. چرخهٔ عمر
+
+```
+Application.onCreate
+ ├─ Net.init            OkHttp + Cache(100MB)
+ ├─ Settings.init       DataStore
+ ├─ AdBlockEngine.init  assets → Set<host>
+ └─ BlockStats.init     SharedPreferences
+
+MainActivity (configChanges: orientation|screenSize|...)
+ └─ AppRoot
+     ├─ webView = remember(crashToken) { createWebView() }
+     ├─ LaunchedEffect(tab) { onResume / onPause }
+     ├─ ON_PAUSE → saveScrollNow()
+     └─ BackHandler: fullscreen → tab → history → finish
+
+onRenderProcessGone → state.crash() → crashToken++ → WebView جدید
+```
+
+## ۳. لایهٔ WebView
+
+- `WebViewClient.shouldInterceptRequest`: فقط زیرمنبع‌ها؛ `AdBlockEngine.classify` → پاسخ خالی.
+- `WebViewClient.shouldOverrideUrlLoading`: طرح‌های غیر http/https مسدود؛ دامنهٔ تبلیغاتی مسدود؛ خارج از allowlist مسدود (مگر تنظیم).
+- `PageScripts.init`: در `onPageStarted`، `onPageCommitVisible` و `onPageFinished` تزریق می‌شود و idempotent است (`window.__pmbInit`).
+- `WebChromeClient.onShowCustomView`: ویدیوی تمام‌صفحه در یک `FrameLayout` روی decor، با ایمن‌سازی سیستم UI.
+- `onCreateWindow` → `false` و شمارندهٔ پاپ‌آپ.
+
+## ۴. استراتژی تصویر
+
+```
+URL اصلی:   https://kir2kos.net/gallery/Batch_3/photo_3_012.jpg
+بندانگشتی:  https://kir2kos.net/cdn-cgi/image/width=360,quality=70/gallery/Batch_3/photo_3_012.jpg
+تمام‌صفحه:  URL اصلی (بدون تغییر)
+```
+
+- بازنویسی فقط برای میزبان سایت و مسیرهای `/gallery/` و `/wp-content/` انجام می‌شود.
+- URLهایی که از قبل `/cdn-cgi/image/` دارند دست نمی‌خورند (بدون double-encode).
+- تصاویر دور از دید به GIF شفاف تبدیل می‌شوند تا بیت‌مپ decode‌شده آزاد شود؛ با نزدیک شدن، `src` اصلی برگردانده می‌شود.
+- شبکهٔ گالری بومی از Coil استفاده می‌کند: حافظه ۲۰٪ RAM، دیسک ۱۵۰MB.
+
+## ۵. ویدیو
+
+```
+VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TTL ۱۰ دقیقه)
+                        │ (نبود)
+                        └──► GET /video/<slug>/ ──► JSON-LD VideoObject
+                                                 └─ fallback: <video id="bokon-main">
+                        ▼
+              ExoPlayer (MediaItem) ──► PlayerView
+```
+
+- کیفیت: همهٔ `play_*p.mp4` با همان UUID جمع می‌شوند و به‌صورت chip نمایش داده می‌شوند.
+- خطای پخش: `PlaybackException` گرفته و پیام فارسی + تلاش مجدد.
+- `FLAG_KEEP_SCREEN_ON` فقط در صفحهٔ پخش.
+
+## ۶. حافظه
+
+| منبع | سقف |
+|---|---|
+| کش HTTP | ۱۰۰ MB |
+| کش تصویر دیسک | ۱۵۰ MB |
+| کش حافظهٔ Coil | ۲۰٪ RAM |
+| نقشهٔ اسکرول | ۴۰ ورودی (LRU) |
+| آیتم‌های گالری | ۶۰ در هر صفحه، بدون حذف از لیست (فقط بیت‌مپ آزاد می‌شود) |
+
+`largeHeap=false` است؛ برنامه به heap بزرگ تکیه نمی‌کند.
+
+## ۷. تست‌پذیری
+
+- منطق خالص (AdBlock، بازنویسی URL، پارس HTML/JSON-LD، مدت ISO) در `core` و بدون وابستگی اندروید است و با JUnit تست می‌شود.
+- لایهٔ شبکه با `Net` تزریق‌پذیر است (OkHttp مشترک).

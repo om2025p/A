@@ -1,0 +1,382 @@
+package app.privatemedia.browser.video
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import app.privatemedia.browser.core.Prefs
+import app.privatemedia.browser.core.VideoMeta
+import app.privatemedia.browser.web.findActivity
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class VideoController {
+    var videos by mutableStateOf<List<VideoCard>>(emptyList())
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+    var end by mutableStateOf(false)
+        private set
+
+    private var page = 0
+
+    suspend fun loadNext() {
+        if (loading || end) return
+        loading = true
+        error = null
+        try {
+            val next = VideoApi.page(page + 1, 24)
+            if (next.isEmpty()) {
+                end = true
+            } else {
+                page += 1
+                videos = (videos + next).distinctBy { it.url }
+            }
+        } catch (e: Exception) {
+            error = "بارگذاری ویدیوها ناموفق بود: ${e.message ?: "خطای شبکه"}"
+        } finally {
+            loading = false
+        }
+    }
+}
+
+@Composable
+fun VideoScreen(prefs: Prefs) {
+    val controller = remember { VideoController() }
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    var playing by remember { mutableStateOf<VideoCard?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (controller.videos.isEmpty()) controller.loadNext()
+    }
+
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collectLatest { last ->
+                if (controller.videos.isNotEmpty() && last >= controller.videos.size - 7) {
+                    controller.loadNext()
+                }
+            }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            state = gridState,
+            contentPadding = PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(controller.videos.size, key = { controller.videos[it].url }) { index ->
+                VideoCell(controller.videos[index]) { playing = controller.videos[index] }
+            }
+            if (controller.loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator() }
+                }
+            }
+            controller.error?.let { message ->
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(message, style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = { scope.launch { controller.loadNext() } }) { Text("تلاش مجدد") }
+                    }
+                }
+            }
+        }
+
+        playing?.let { video ->
+            PlayerScreen(video = video, autoplay = prefs.autoplay, onClose = { playing = null })
+        }
+    }
+}
+
+@Composable
+private fun VideoCell(video: VideoCard, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Column {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(ctx).data(video.thumb).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (video.duration.isNotBlank()) {
+                    Text(
+                        video.duration,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .background(Color(0xCC000000), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
+                if (video.quality.isNotBlank()) {
+                    Text(
+                        video.quality,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .background(Color(0xCC000000), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                video.title,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun PlayerScreen(video: VideoCard, autoplay: Boolean, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val activity = ctx.findActivity()
+
+    var meta by remember { mutableStateOf<VideoMeta?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var stream by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(video.url) {
+        loading = true
+        error = null
+        val resolved = withContext(Dispatchers.IO) { VideoApi.resolve(video.url) }
+        if (resolved == null) {
+            error = "آدرس پخش این ویدیو پیدا نشد."
+        } else {
+            meta = resolved
+            stream = resolved.streamUrl
+        }
+        loading = false
+    }
+
+    val player = remember {
+        ExoPlayer.Builder(ctx).build().apply { playWhenReady = autoplay }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { player.release() }
+    }
+
+    DisposableEffect(Unit) {
+        val listener = object : Player.Listener {
+            override fun onPlayerError(e: PlaybackException) {
+                error = "پخش ناموفق بود (${e.errorCodeName})."
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    LaunchedEffect(stream) {
+        val s = stream ?: return@LaunchedEffect
+        val position = player.currentPosition
+        player.setMediaItem(MediaItem.fromUri(s))
+        if (position > 0) player.seekTo(position)
+        player.prepare()
+    }
+
+    DisposableEffect(Unit) {
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            AndroidView(
+                factory = { context ->
+                    val view = PlayerView(context)
+                    view.player = player
+                    view.useController = true
+                    view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    view.layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    view
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Default.Close, contentDescription = "بستن", tint = Color.White)
+                }
+                Text(
+                    video.title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                meta?.downloadUrl?.let { url ->
+                    IconButton(onClick = {
+                        download(ctx, url, video.title)
+                    }) {
+                        Icon(Icons.Default.Download, contentDescription = "دانلود", tint = Color.White)
+                    }
+                }
+            }
+
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center),
+                    color = Color.White,
+                )
+            }
+
+            error?.let { message ->
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(message, color = Color.White)
+                    Button(onClick = {
+                        error = null
+                        val target = stream ?: meta?.streamUrl
+                        if (target != null) {
+                            player.setMediaItem(MediaItem.fromUri(target))
+                            player.prepare()
+                        }
+                    }) { Text("تلاش مجدد") }
+                }
+            }
+
+            val qualities = meta?.qualities.orEmpty()
+            if (qualities.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    qualities.forEach { (height, url) ->
+                        AssistChip(
+                            onClick = { stream = url },
+                            label = { Text("${height}p") },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun download(ctx: Context, url: String, title: String) {
+    val safe = title.replace(Regex("[^\\p{L}\\p{N}]+"), "_").take(40).ifBlank { "video" }
+    val fileName = "$safe-${System.currentTimeMillis()}.mp4"
+    val request = DownloadManager.Request(Uri.parse(url))
+        .setTitle(title)
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, fileName)
+    (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+}
