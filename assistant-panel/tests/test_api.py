@@ -211,3 +211,15 @@ def test_comparison_seed_has_table_and_sources():
     assert document["kind"] == "comparison"
     assert tables and tables[0]["headers"][0] == "ویژگی"
     assert document["sources"] and all(source["url"] for source in document["sources"])
+
+
+def test_git_snapshot_restores_translated_article():
+    from panel import snapshot
+
+    created = snapshot.restore_missing()
+    assert created["contents"] >= 1
+    document = store.get_content("bruce-astral-world")
+    assert document is not None
+    assert document["meta"]["translated_from"] == "en"
+    assert any(block["type"] == "glossary" for block in document["blocks"])
+    assert [item["version"] for item in store.list_versions("bruce-astral-world")] == [2, 1]

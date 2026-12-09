@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import store
+from . import snapshot, store
 from .config import STATIC_DIR, USER_AGENT, WRITE_TOKEN
 from .models import ContentIn, ContentPatch, ImageGenIn, NoteIn, TranslateIn
 from .providers import ProviderUnavailable, books, imagegen, images, translate
@@ -18,6 +18,7 @@ app = FastAPI(title="پنل دانش", version="1.0.0", docs_url="/api/docs", re
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 store.init_db()
+snapshot.restore_missing()
 
 _STATUS_CACHE: dict[str, Any] = {"at": 0.0, "payload": None}
 

@@ -107,6 +107,12 @@ python tools/publish.py --patch brain-structure --file part2.json
 - اگر `PANEL_WRITE_TOKEN` تنظیم شود، همه نوشتن‌ها هدر `X-Panel-Token` می‌خواهند.
 - متن‌ها با `textContent` درج می‌شوند؛ فقط SVG نمودار به‌صورت HTML درج می‌شود و سرور آن را از `<script>` و `onload=` پاک می‌کند.
 - داده در `assistant-panel/data/panel.db` می‌ماند. این پوشه در گیت نیست.
+- نسخهٔ قابل بازبینی و گیت‌شدهٔ همهٔ محتوا، نسخه‌ها، مکالمه‌ها و یادداشت‌ها در `assistant-panel/content/state.json` است. هنگام بالا آمدن برنامه، هر محتوای گمشده از همین فایل بازگردانی می‌شود.
+- پس از هر انتشار یا ویرایش مهم، خروجی گیت را تازه کنید:
+
+```bash
+python tools/export_content.py
+```
 
 ## متغیرهای محیطی
 
@@ -126,7 +132,8 @@ python tools/publish.py --patch brain-structure --file part2.json
 assistant-panel/
 ├── panel/
 │   ├── app.py                 مسیرهای HTTP و بررسی وضعیت
-│   ├── store.py               SQLite، نسخه‌ها، یادداشت‌ها
+│   ├── store.py               SQLite، نسخه‌ها، یادداشت‌ها، snapshot
+│   ├── snapshot.py            بازگردانی و ذخیرهٔ وضعیت گیت‌شده
 │   ├── models.py              اعتبارسنجی سند و فراداده تصویر
 │   ├── seed.py                محتوای نمونه با داده واقعی
 │   └── providers/
@@ -135,8 +142,10 @@ assistant-panel/
 │       ├── imagegen.py        آداپتور اختیاری
 │       └── translate.py       آداپتور اختیاری
 ├── static/                    رابط فارسی RTL (بدون build)
+├── content/state.json         همهٔ محتوا، نسخه‌ها، مکالمه‌ها و یادداشت‌ها
 ├── tools/publish.py           ابزار انتشار از چت
-├── tests/test_api.py          ۱۵ تست API
+├── tools/export_content.py    به‌روزرسانی snapshot گیت
+├── tests/test_api.py          ۱۶ تست API
 └── docs/PLAN.md               طرح فنی و امکان‌سنجی
 ```
 

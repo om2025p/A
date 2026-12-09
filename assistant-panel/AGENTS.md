@@ -36,8 +36,12 @@ five demo documents.
   the conversation agent translates and republishes with the same content id.
   `meta.translated_from` must be set, and the opening callout must say the
   translation is unofficial and link the original.
-- Live content lives in `data/panel.db`, which is ignored by git. Seed data is
-  reproducible from public APIs; published user content is not.
+- Live content lives in `data/panel.db`, which is ignored by git. After any
+  publish, edit or note change, run `python tools/export_content.py`; this
+  writes `content/state.json` with all contents, versions, conversations and
+  notes. Commit that file so the panel can restore itself into an empty DB.
+- Never commit `data/panel.db`, WAL files or logs; the JSON snapshot is the
+  reviewed artifact.
 
 ## Print / PDF
 

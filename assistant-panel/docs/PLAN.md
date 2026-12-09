@@ -103,7 +103,7 @@
 | Book Research | `panel/providers/books.py` |
 | Source Manager | فراداده اجباری منبع در هر تصویر و بلوک `sources` |
 | Citation Manager | نمایش ارجاع زیر تصویر/جدول + بخش منابع |
-| Storage | `panel/store.py` (SQLite، WAL، نسخه‌دار) |
+| Storage | `panel/store.py` (SQLite، WAL، نسخه‌دار) + `content/state.json` به‌عنوان snapshot گیت‌شده |
 | Conversation Synchronization | `conversation_id` در همه رکوردها + polling وضعیت |
 
 ## ۵. مدل داده
@@ -191,6 +191,7 @@
 ## ۷. امنیت و حریم خصوصی
 
 - سرور فقط محلی اجرا می‌شود؛ داده در `assistant-panel/data/panel.db`.
+- `data/panel.db` فایل دودویی و محلی است و در گیت نیست. پس از هر تغییر، `python tools/export_content.py` همهٔ محتوا، نسخه‌ها، مکالمه‌ها و یادداشت‌ها را در `content/state.json` می‌نویسد؛ این فایل در گیت ذخیره می‌شود و در شروع برنامه، رکوردهای گمشده را بازمی‌گرداند.
 - کلید سرویس‌های خارجی فقط در متغیر محیطی سرور خوانده می‌شود، هرگز به مرورگر فرستاده نمی‌شود.
 - متن محتوا به‌صورت متن خام رندر می‌شود (نه HTML تزریقی)؛ فقط SVG نمودار اجازه درج دارد.
 - درخواست‌های بیرونی با User-Agent شناسا و timeout انجام می‌شوند.

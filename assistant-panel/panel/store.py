@@ -250,3 +250,139 @@ def delete_note(note_id: int) -> bool:
     with _LOCK, connect() as conn:
         cur = conn.execute("DELETE FROM notes WHERE id=?", (note_id,))
     return cur.rowcount > 0
+
+
+def export_state() -> dict[str, Any]:
+    """Return a JSON-serializable snapshot of all panel data."""
+    with connect() as conn:
+        conversations = [dict(row) for row in conn.execute(
+            "SELECT id, title, created_at, updated_at FROM conversations ORDER BY id"
+        )]
+        contents = [json.loads(row["doc"]) for row in conn.execute(
+            "SELECT doc FROM contents ORDER BY id"
+        )]
+        versions = [
+            {
+                "content_id": row["content_id"],
+                "version": row["version"],
+                "created_at": row["created_at"],
+                "doc": json.loads(row["doc"]),
+            }
+            for row in conn.execute(
+                "SELECT content_id, version, created_at, doc FROM content_versions ORDER BY content_id, version"
+            )
+        ]
+        notes = [dict(row) for row in conn.execute(
+            "SELECT content_id, anchor, text, created_at, updated_at FROM notes ORDER BY content_id, id"
+        )]
+    return {
+        "format": "panel-state/v1",
+        "exported_at": now(),
+        "conversations": conversations,
+        "contents": contents,
+        "versions": versions,
+        "notes": notes,
+    }
+
+
+def restore_state(state: dict[str, Any], only_missing: bool = True) -> dict[str, int]:
+    """Restore a snapshot without bumping versions or duplicating notes."""
+    counts = {"conversations": 0, "contents": 0, "versions": 0, "notes": 0}
+    with _LOCK, connect() as conn:
+        for conversation in state.get("conversations", []):
+            if not conversation.get("id"):
+                continue
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO conversations(id, title, created_at, updated_at) VALUES(?,?,?,?)",
+                (
+                    conversation["id"],
+                    conversation.get("title", ""),
+                    conversation.get("created_at") or now(),
+                    conversation.get("updated_at") or now(),
+                ),
+            )
+            counts["conversations"] += cur.rowcount
+
+        for raw in state.get("contents", []):
+            doc = normalize_doc(dict(raw))
+            content_id = doc.get("id")
+            if not content_id or not doc.get("conversation_id") or not doc.get("kind"):
+                continue
+            exists = conn.execute("SELECT 1 FROM contents WHERE id=?", (content_id,)).fetchone()
+            if exists and only_missing:
+                continue
+            version = int(doc.get("version") or 1)
+            created_at = doc.get("created_at") or now()
+            updated_at = doc.get("updated_at") or created_at
+            doc["version"] = version
+            doc["created_at"] = created_at
+            doc["updated_at"] = updated_at
+            conn.execute(
+                """
+                INSERT INTO contents(id, conversation_id, kind, title, subtitle, lang, status, doc, version, created_at, updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET
+                    conversation_id=excluded.conversation_id, kind=excluded.kind, title=excluded.title,
+                    subtitle=excluded.subtitle, lang=excluded.lang, status=excluded.status,
+                    doc=excluded.doc, version=excluded.version, updated_at=excluded.updated_at
+                """,
+                (
+                    content_id,
+                    doc["conversation_id"],
+                    doc["kind"],
+                    doc["title"],
+                    doc.get("subtitle"),
+                    doc.get("lang", "fa"),
+                    doc.get("status", "complete"),
+                    json.dumps(doc, ensure_ascii=False),
+                    version,
+                    created_at,
+                    updated_at,
+                ),
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO content_versions(content_id, version, doc, created_at) VALUES(?,?,?,?)",
+                (content_id, version, json.dumps(doc, ensure_ascii=False), updated_at),
+            )
+            counts["contents"] += 1
+
+        for item in state.get("versions", []):
+            content_id = item.get("content_id")
+            if not content_id or not item.get("doc"):
+                continue
+            if not conn.execute("SELECT 1 FROM contents WHERE id=?", (content_id,)).fetchone():
+                continue
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO content_versions(content_id, version, doc, created_at) VALUES(?,?,?,?)",
+                (
+                    content_id,
+                    int(item.get("version") or 1),
+                    json.dumps(item["doc"], ensure_ascii=False),
+                    item.get("created_at") or now(),
+                ),
+            )
+            counts["versions"] += cur.rowcount
+
+        for note in state.get("notes", []):
+            content_id = note.get("content_id")
+            text = (note.get("text") or "").strip()
+            if not content_id or not text:
+                continue
+            if not conn.execute("SELECT 1 FROM contents WHERE id=?", (content_id,)).fetchone():
+                continue
+            if only_missing and conn.execute(
+                "SELECT 1 FROM notes WHERE content_id=? AND text=?", (content_id, text)
+            ).fetchone():
+                continue
+            conn.execute(
+                "INSERT INTO notes(content_id, anchor, text, created_at, updated_at) VALUES(?,?,?,?,?)",
+                (
+                    content_id,
+                    note.get("anchor"),
+                    text,
+                    note.get("created_at") or now(),
+                    note.get("updated_at") or now(),
+                ),
+            )
+            counts["notes"] += 1
+    return counts
