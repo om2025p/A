@@ -245,3 +245,5 @@ def test_bruce_article_illustrates_every_paragraph():
     assert len(ids) == 42
     assert len(set(ids)) == 42
     assert "طرحوارهٔ مفهومی" in diagrams[0]["svg"]
+    assert all(block.get("svg_mobile") for block in diagrams)
+    assert 'viewBox="0 0 360 300"' in diagrams[0]["svg_mobile"]

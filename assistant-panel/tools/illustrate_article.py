@@ -503,7 +503,7 @@ VISUALS = {
 }
 
 
-def card(index: int, section: str, title: str, keywords: str, template: str, variant: int) -> tuple[str, str]:
+def card(index: int, section: str, title: str, keywords: str, template: str, variant: int) -> tuple[str, str, str]:
     accent, secondary = PALETTES[(index - 1) % len(PALETTES)]
     rng = random.Random(index * 131 + 7)
     stars = "".join(
@@ -511,7 +511,12 @@ def card(index: int, section: str, title: str, keywords: str, template: str, var
         for _ in range(10)
     )
     visual = VISUALS[template](accent, secondary, variant)
-    svg = f"""<svg viewBox="0 0 720 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{html.escape(title)}">
+    mobile_rng = random.Random(index * 197 + 11)
+    mobile_stars = "".join(
+        f'<circle cx="{mobile_rng.randint(8, 352)}" cy="{mobile_rng.randint(8, 292)}" r="{mobile_rng.choice([0.7, 1.0, 1.3])}" fill="#fff" opacity=".12"/>'
+        for _ in range(7)
+    )
+    svg = f"""<svg width="720" height="200" viewBox="0 0 720 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{html.escape(title)}">
 <defs><linearGradient id="bg{index}" x1="0" y1="0" x2="1" y2="1">
 <stop offset="0" stop-color="#101521"/><stop offset="1" stop-color="{secondary}" stop-opacity=".45"/>
 </linearGradient></defs>
@@ -524,8 +529,21 @@ def card(index: int, section: str, title: str, keywords: str, template: str, var
 <text x="512" y="90" text-anchor="middle" fill="#a9bad2" font-size="12">{html.escape(keywords)}</text>
 <text x="512" y="174" text-anchor="middle" fill="#71839e" font-size="10">طرحوارهٔ مفهومی · نه شاهد تجربی</text>
 </svg>"""
+    svg_mobile = f"""<svg width="360" height="300" viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{html.escape(title)}">
+<defs><linearGradient id="bgm{index}" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#101521"/><stop offset="1" stop-color="{secondary}" stop-opacity=".45"/>
+</linearGradient></defs>
+<rect width="360" height="300" rx="14" fill="url(#bgm{index})" opacity=".6"/>
+{mobile_stars}
+<g transform="translate(20,10)">{visual}</g>
+<line x1="22" y1="182" x2="338" y2="182" stroke="{accent}" stroke-width="1" opacity=".18"/>
+<text x="180" y="206" text-anchor="middle" fill="{accent}" font-size="10.5">تصویر {index} · {html.escape(section)}</text>
+<text x="180" y="235" text-anchor="middle" fill="#eef4ff" font-size="20" font-weight="700">{html.escape(title)}</text>
+<text x="180" y="258" text-anchor="middle" fill="#a9bad2" font-size="11">{html.escape(keywords)}</text>
+<text x="180" y="284" text-anchor="middle" fill="#71839e" font-size="9">طرحوارهٔ مفهومی · نه شاهد تجربی</text>
+</svg>"""
     caption = f"تصویر {index} — {title}"
-    return svg, caption
+    return svg, svg_mobile, caption
 
 
 def build(doc: dict[str, Any]) -> dict[str, Any]:
@@ -541,11 +559,12 @@ def build(doc: dict[str, Any]) -> dict[str, Any]:
         blocks.append(block)
         if block.get("type") == "paragraph":
             section, title, keywords, template, variant = ILLUSTRATIONS[index]
-            svg, caption = card(index + 1, section, title, keywords, template, variant)
+            svg, svg_mobile, caption = card(index + 1, section, title, keywords, template, variant)
             blocks.append(
                 {
                     "type": "diagram",
                     "svg": svg,
+                    "svg_mobile": svg_mobile,
                     "caption": caption,
                     "concept_visual": True,
                 }

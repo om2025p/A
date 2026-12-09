@@ -88,12 +88,13 @@ class Block(BaseModel):
     image: ImageRef | None = None
     images: list[ImageRef] | None = None
     svg: str | None = None
+    svg_mobile: str | None = None
     note: str | None = None
     variant: str | None = None
     title: str | None = None
     cite: str | None = None
 
-    @field_validator("svg")
+    @field_validator("svg", "svg_mobile")
     @classmethod
     def only_safe_svg(cls, value: str | None) -> str | None:
         if value is None:

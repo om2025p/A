@@ -40,7 +40,8 @@ five demo documents.
   `tools/illustrate_article.py`. Blocks carry `concept_visual: true`. They are
   explanatory schematics, not photographs or evidence; keep the
   `طرحوارهٔ مفهومی · نه شاهد تجربی` label and do not attach stock-image
-  provenance to them.
+  provenance to them. Each block also has a 360×300 `svg_mobile` variant;
+  mobile CSS shows that instead of shrinking the wide desktop card.
 - Live content lives in `data/panel.db`, which is ignored by git. After any
   publish, edit or note change, run `python tools/export_content.py`; this
   writes `content/state.json` with all contents, versions, conversations and

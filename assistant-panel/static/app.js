@@ -70,6 +70,7 @@ function h(tag, attrs, ...children) {
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
+    cache: "no-store",
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
   });
@@ -661,6 +662,12 @@ function renderBlock(block, doc) {
       const fig = h("figure", { class: "block-diagram" });
       const box = h("div", { class: "diagram" });
       box.innerHTML = block.svg || "";
+      if (block.svg_mobile) {
+        box.classList.add("has-mobile");
+        const mobile = h("div", { class: "diagram-mobile" });
+        mobile.innerHTML = block.svg_mobile;
+        box.append(mobile);
+      }
       fig.append(box);
       if (block.caption) fig.append(h("figcaption", { text: block.caption }));
       if (block.note) fig.append(h("div", { class: "diagram-note", text: block.note }));

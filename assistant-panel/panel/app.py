@@ -17,6 +17,16 @@ from .providers import ProviderUnavailable, books, imagegen, images, translate
 app = FastAPI(title="پنل دانش", version="1.0.0", docs_url="/api/docs", redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+
+@app.middleware("http")
+async def no_store_dynamic(request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith(("/api/", "/v/", "/c/")) or path == "/":
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 store.init_db()
 snapshot.restore_missing()
 
