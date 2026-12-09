@@ -1,8 +1,8 @@
 package app.privatemedia.browser.gallery
 
-import android.content.Intent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
@@ -26,7 +26,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,8 +58,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.privatemedia.browser.core.Favorite
+import app.privatemedia.browser.core.FavoriteKind
+import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.Prefs
+import app.privatemedia.browser.ui.MediaActionsDialog
+import app.privatemedia.browser.ui.StarButton
+import app.privatemedia.browser.ui.copyLink
+import app.privatemedia.browser.ui.shareLink
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import coil3.imageLoader
@@ -103,6 +112,7 @@ fun GalleryScreen(prefs: Prefs) {
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var openIndex by remember { mutableStateOf<Int?>(null) }
+    var menuFor by remember { mutableStateOf<PhotoItem?>(null) }
 
     LaunchedEffect(Unit) {
         if (controller.items.isEmpty()) controller.loadNext()
@@ -127,7 +137,15 @@ fun GalleryScreen(prefs: Prefs) {
             modifier = Modifier.fillMaxSize(),
         ) {
             items(controller.items.size, key = { controller.items[it].id }) { index ->
-                PhotoCell(controller.items[index], prefs.thumbWidth) { openIndex = index }
+                val item = controller.items[index]
+                PhotoCell(
+                    item = item,
+                    width = prefs.thumbWidth,
+                    starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
+                    onToggleStar = { Favorites.toggle(item.toFavorite()) },
+                    onClick = { openIndex = index },
+                    onLongClick = { menuFor = item },
+                )
             }
             if (controller.loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -176,11 +194,41 @@ fun GalleryScreen(prefs: Prefs) {
                 )
             }
         }
+
+        menuFor?.let { item ->
+            MediaActionsDialog(
+                title = "تصویر",
+                starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
+                onCopyLink = { copyLink(ctx, item.pageUrl()) },
+                onCopyDirect = { copyLink(ctx, item.url, "لینک فایل تصویر کپی شد") },
+                onShare = { shareLink(ctx, item.pageUrl()) },
+                onToggleStar = { Favorites.toggle(item.toFavorite()) },
+                onDismiss = { menuFor = null },
+            )
+        }
     }
 }
 
+internal fun PhotoItem.pageUrl(): String = permalink.ifBlank { url }
+
+internal fun PhotoItem.toFavorite() = Favorite(
+    kind = FavoriteKind.Photo,
+    key = pageUrl(),
+    mediaUrl = url,
+    thumb = url,
+    title = timeAgo,
+)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PhotoCell(item: PhotoItem, width: Int, onClick: () -> Unit) {
+private fun PhotoCell(
+    item: PhotoItem,
+    width: Int,
+    starred: Boolean,
+    onToggleStar: () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val ctx = LocalContext.current
     val thumb = remember(item.url, width) { MediaUrlRewriter.thumb(item.url, width) }
     Surface(
@@ -188,19 +236,36 @@ private fun PhotoCell(item: PhotoItem, width: Int, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .aspectRatio(4f / 5f)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(ctx).data(thumb).build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        Box {
+            AsyncImage(
+                model = ImageRequest.Builder(ctx).data(thumb).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (starred) {
+                IconButton(
+                    onClick = onToggleStar,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(28.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = "حذف از ستاره‌ها",
+                        tint = Color(0xFFFFC107),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun PhotoPager(items: List<PhotoItem>, startIndex: Int, prefs: Prefs, onClose: () -> Unit) {
+internal fun PhotoPager(items: List<PhotoItem>, startIndex: Int, prefs: Prefs, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val pagerState = rememberPagerState(initialPage = startIndex) { items.size }
     var zoomed by remember { mutableStateOf(false) }
@@ -247,14 +312,19 @@ private fun PhotoPager(items: List<PhotoItem>, startIndex: Int, prefs: Prefs, on
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = {
-                    val item = items.getOrNull(pagerState.currentPage) ?: return@IconButton
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, item.permalink.ifBlank { item.url })
-                    }
-                    ctx.startActivity(Intent.createChooser(send, "اشتراک‌گذاری"))
-                }) {
+                val current = items.getOrNull(pagerState.currentPage)
+                IconButton(onClick = { current?.let { copyLink(ctx, it.pageUrl()) } }) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "کپی لینک", tint = Color.White)
+                }
+                if (current != null) {
+                    val starred = Favorites.isFavorite(FavoriteKind.Photo, current.pageUrl())
+                    StarButton(
+                        starred = starred,
+                        onClick = { Favorites.toggle(current.toFavorite()) },
+                        tint = if (starred) Color(0xFFFFC107) else Color.White,
+                    )
+                }
+                IconButton(onClick = { current?.let { shareLink(ctx, it.pageUrl()) } }) {
                     Icon(Icons.Default.Share, contentDescription = "اشتراک", tint = Color.White)
                 }
             }

@@ -3,6 +3,7 @@ package app.privatemedia.browser
 import android.app.Application
 import app.privatemedia.browser.core.AdBlockEngine
 import app.privatemedia.browser.core.BlockStats
+import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Net
 import app.privatemedia.browser.core.Settings
 import coil3.ImageLoader
@@ -22,6 +23,7 @@ class PmbApp : Application(), SingletonImageLoader.Factory {
         Settings.init(this)
         AdBlockEngine.init(this)
         BlockStats.init(this)
+        Favorites.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

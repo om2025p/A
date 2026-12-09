@@ -6,8 +6,9 @@ import android.net.Uri
 import android.os.Environment
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -58,8 +61,15 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import app.privatemedia.browser.core.Favorite
+import app.privatemedia.browser.core.FavoriteKind
+import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
+import app.privatemedia.browser.ui.MediaActionsDialog
+import app.privatemedia.browser.ui.StarButton
+import app.privatemedia.browser.ui.copyLink
+import app.privatemedia.browser.ui.shareLink
 import app.privatemedia.browser.web.findActivity
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -101,10 +111,12 @@ class VideoController {
 
 @Composable
 fun VideoScreen(prefs: Prefs) {
+    val ctx = LocalContext.current
     val controller = remember { VideoController() }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf<VideoCard?>(null) }
+    var menuFor by remember { mutableStateOf<VideoCard?>(null) }
 
     LaunchedEffect(Unit) {
         if (controller.videos.isEmpty()) controller.loadNext()
@@ -129,7 +141,14 @@ fun VideoScreen(prefs: Prefs) {
             modifier = Modifier.fillMaxSize(),
         ) {
             items(controller.videos.size, key = { controller.videos[it].url }) { index ->
-                VideoCell(controller.videos[index]) { playing = controller.videos[index] }
+                val video = controller.videos[index]
+                VideoCell(
+                    video = video,
+                    starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
+                    onToggleStar = { Favorites.toggle(video.toFavorite()) },
+                    onClick = { playing = video },
+                    onLongClick = { menuFor = video },
+                )
             }
             if (controller.loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -160,16 +179,54 @@ fun VideoScreen(prefs: Prefs) {
         playing?.let { video ->
             PlayerScreen(video = video, autoplay = prefs.autoplay, onClose = { playing = null })
         }
+
+        menuFor?.let { video ->
+            MediaActionsDialog(
+                title = video.title.ifBlank { "ویدیو" },
+                starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
+                onCopyLink = { copyLink(ctx, video.url) },
+                onCopyDirect = {
+                    scope.launch {
+                        val meta = withContext(Dispatchers.IO) { VideoApi.resolve(video.url) }
+                        if (meta != null) {
+                            copyLink(ctx, meta.streamUrl, "لینک فایل کپی شد")
+                        } else {
+                            android.widget.Toast
+                                .makeText(ctx, "لینک مستقیم پیدا نشد", android.widget.Toast.LENGTH_SHORT)
+                                .show()
+                        }
+                    }
+                },
+                onShare = { shareLink(ctx, video.url) },
+                onToggleStar = { Favorites.toggle(video.toFavorite()) },
+                onDismiss = { menuFor = null },
+            )
+        }
     }
 }
 
+private fun VideoCard.toFavorite() = Favorite(
+    kind = FavoriteKind.Video,
+    key = url,
+    mediaUrl = url,
+    thumb = thumb,
+    title = title,
+)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VideoCell(video: VideoCard, onClick: () -> Unit) {
+private fun VideoCell(
+    video: VideoCard,
+    starred: Boolean,
+    onToggleStar: () -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val ctx = LocalContext.current
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Column {
             Box(
@@ -205,6 +262,18 @@ private fun VideoCell(video: VideoCard, onClick: () -> Unit) {
                             .padding(6.dp)
                             .background(Color(0xCC000000), RoundedCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .background(Color(0x99000000), CircleShape)
+                ) {
+                    StarButton(
+                        starred = starred,
+                        onClick = onToggleStar,
+                        tint = if (starred) Color(0xFFFFC107) else Color.White,
                     )
                 }
             }
@@ -313,6 +382,15 @@ fun PlayerScreen(video: VideoCard, autoplay: Boolean, onClose: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { copyLink(ctx, video.url) }) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "کپی لینک", tint = Color.White)
+                }
+                val starred = Favorites.isFavorite(FavoriteKind.Video, video.url)
+                StarButton(
+                    starred = starred,
+                    onClick = { Favorites.toggle(video.toFavorite()) },
+                    tint = if (starred) Color(0xFFFFC107) else Color.White,
                 )
                 meta?.downloadUrl?.let { url ->
                     IconButton(onClick = {

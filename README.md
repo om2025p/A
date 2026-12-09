@@ -4,17 +4,20 @@
 
 این برنامه یک «پوستهٔ اندرویدی» است، نه یک وب‌سایت داخل WebView: نوار ابزار، گالری بومی، پخش‌کنندهٔ بومی و تنظیمات، همه کد اندروید هستند.
 
+نسخهٔ فعلی: **1.1.0** (versionCode 2)
+
 ---
 
 ## ۱. وضعیت واقعی ساخت
 
 | مورد | مسیر | اندازه |
 |---|---|---|
-| APK دیباگ | `app/build/outputs/apk/debug/app-debug.apk` | ۲۰٫۸ MB |
-| APK ریلیز (امضا‌شده، R8) | `app/build/outputs/apk/release/app-release.apk` | ۲٫۳ MB |
-| AAB ریلیز | `app/build/outputs/bundle/release/app-release.aab` | ۵٫۵ MB |
+| APK دیباگ | `app/build/outputs/apk/debug/app-debug.apk` | ۱۹٫۹ MiB |
+| APK ریلیز (امضا‌شده، R8) | `app/build/outputs/apk/release/app-release.apk` | ۲٫۲۰ MiB |
+| AAB ریلیز | `app/build/outputs/bundle/release/app-release.aab` | ۵٫۳۰ MiB |
 
-- ۱۷ تست واحد JVM: همه پاس.
+- هش SHA-256 هر فایل، گواهی امضا و روش بررسی: [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md).
+- ۲۳ تست واحد JVM: همه پاس.
 - `lintVitalRelease`: پاس.
 - حداقل اندروید: 7.0 (API 24) — هدف: API 35.
 
@@ -25,8 +28,6 @@
 ## ۲. نقشهٔ سایت: کدام بخش تصویر است و کدام ویدیو
 
 جزئیات کامل و اندازه‌گیری‌ها در [`docs/SITE-MAP.md`](docs/SITE-MAP.md).
-
-خلاصه:
 
 | نوع | صفحه | منبع داده |
 |---|---|---|
@@ -44,7 +45,7 @@
 
 ```
 app/src/main/java/app/privatemedia/browser/
-├── PmbApp.kt                 Application: OkHttp، DataStore، AdBlock، Coil
+├── PmbApp.kt                 Application: OkHttp، DataStore، AdBlock، Favorites، Coil
 ├── MainActivity.kt           تنها Activity (Compose)
 ├── core/
 │   ├── Settings.kt           تنظیمات با DataStore
@@ -52,6 +53,7 @@ app/src/main/java/app/privatemedia/browser/
 │   ├── AdBlockEngine.kt      تطبیق دامنه/مسیر + allowlist
 │   ├── BlockStats.kt         شمارندهٔ تبلیغ/ردیاب/پاپ‌آپ
 │   ├── MediaUrlRewriter.kt   بازنویسی تصویر به CDN resize سایت
+│   ├── Favorites.kt          ذخیرهٔ ستاره‌ها (JSON + SharedPreferences)
 │   └── HtmlText.kt           پاک‌سازی HTML + استخراج متادیتای ویدیو
 ├── web/
 │   ├── WebShell.kt           WebView، WebViewClient، ChromeClient، تمام‌صفحه
@@ -64,6 +66,8 @@ app/src/main/java/app/privatemedia/browser/
 │   └── VideoScreen.kt        شبکه + پخش‌کنندهٔ Media3
 └── ui/
     ├── AppRoot.kt            ناوبری، گیت سنی، چرخهٔ عمر WebView
+    ├── FavoritesScreen.kt    تب ستاره‌ها
+    ├── MediaActions.kt       کپی لینک، اشتراک، دیالوگ عملیات، دکمهٔ ستاره
     ├── Theme.kt              تم تیره
     ├── SettingsScreen.kt     تنظیمات + آمار واقعی حافظه
     └── DownloadsScreen.kt    DownloadManager
@@ -102,7 +106,17 @@ WebView فقط برای صفحهٔ سایت استفاده می‌شود و در
 
 ---
 
-## ۵. AdBlock
+## ۵. کپی لینک و ستاره‌ها (نسخهٔ 1.1.0)
+
+- **کپی لینک صفحه:** ضربهٔ طولانی روی هر کارت تصویر یا ویدیو → «کپی لینک صفحه». همچنین در نوار بالای نمایش تمام‌صفحه و پخش‌کننده دکمهٔ کپی هست.
+- **کپی لینک مستقیم فایل:** در دیالوگ ویدیو؛ آدرس `play_*.mp4` را resolve و کپی می‌کند. برای تصویر، آدرس فایل اصلی کپی می‌شود.
+- **ستاره:** آیکون ستاره روی کارت ویدیو، در نمایش تمام‌صفحهٔ عکس و در پخش‌کننده. ستاره‌ها در تب **ستاره‌ها** با دو بخش «تصاویر» و «ویدیوها» جمع می‌شوند.
+- ستاره‌ها محلی و خصوصی‌اند: فقط در `SharedPreferences` همان گوشی، بدون ارسال به هیچ سروری. سقف ۲۰۰۰ مورد، جدیدترین‌ها اول.
+- حذف: آیکون سطل در ردیف ویدیو، آیکون ستاره در عکس، یا «پاک‌کردن همهٔ ستاره‌ها».
+
+---
+
+## ۶. AdBlock
 
 - دو فهرست داخلی: `assets/adblock_ads.txt` و `assets/adblock_trackers.txt` (تطبیق پسوند دامنه + چند قاعدهٔ مسیر).
 - allowlist سخت‌گیرانه: `kir2kos.net`, `dl.bokon.to`, `cdnjs.cloudflare.com`, `s.w.org`, `fonts.*` هرگز مسدود نمی‌شوند.
@@ -112,7 +126,7 @@ WebView فقط برای صفحهٔ سایت استفاده می‌شود و در
 
 ---
 
-## ۶. حریم خصوصی
+## ۷. حریم خصوصی
 
 - بدون analytics، بدون ارسال تاریخچه، بدون WebView JavaScript Bridge.
 - `allowFileAccess=false`، `allowContentAccess=false`، `mixedContentMode=NEVER_ALLOW`، `usesCleartextTraffic=false`.
@@ -121,7 +135,7 @@ WebView فقط برای صفحهٔ سایت استفاده می‌شود و در
 
 ---
 
-## ۷. ساخت
+## ۸. ساخت
 
 ```bash
 export JAVA_HOME=/path/to/jdk21
@@ -129,8 +143,9 @@ export ANDROID_HOME=/path/to/android-sdk
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 ./gradlew :app:assembleDebug          # APK دیباگ
-./gradlew :app:testDebugUnitTest      # ۱۷ تست
+./gradlew :app:testDebugUnitTest      # ۲۳ تست
 ./gradlew :app:assembleRelease :app:bundleRelease
+./tools/hash-artifacts.sh             # کپی خروجی‌ها + تولید SHA-256
 ```
 
 امضای ریلیز از `keystore.properties` یا متغیرهای محیطی خوانده می‌شود:
@@ -143,9 +158,10 @@ PMB_STORE_PASS=... PMB_KEY_ALIAS=pmb PMB_KEY_PASS=... \
 
 ---
 
-## ۸. مستندات
+## ۹. مستندات
 
 - [`docs/INSTALL.md`](docs/INSTALL.md) — نصب
+- [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md) — هش SHA-256 و بررسی امضا
 - [`docs/SETTINGS.md`](docs/SETTINGS.md) — تنظیمات
 - [`docs/SITE-MAP.md`](docs/SITE-MAP.md) — تحلیل سایت
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — معماری فنی

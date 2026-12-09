@@ -66,6 +66,14 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - خطای پخش: `PlaybackException` گرفته و پیام فارسی + تلاش مجدد.
 - `FLAG_KEEP_SCREEN_ON` فقط در صفحهٔ پخش.
 
+## ۵٫۱. ستاره‌ها و کپی لینک
+
+- `core/Favorites.kt` دو بخش دارد: `FavoritesCodec` خالص (encode/decode/toggle/remove) و `Favorites` که همان توابع را روی `SharedPreferences` اعمال می‌کند.
+- کلید یکتا `pageUrl` است (permalink؛ اگر خالی بود، آدرس فایل). عکس و ویدیو با `kind` از هم جدا می‌شوند.
+- `Favorites.items` یک `mutableStateOf` است، پس هر تغییر بلافاصله در همهٔ صفحه‌ها recompose می‌شود؛ نیازی به Flow یا ViewModel نیست.
+- سقف ۲۰۰۰ مورد؛ ذخیره با `apply()` و بدون I/O روی مسیر بحرانی UI.
+- کپی لینک با `ClipboardManager` انجام می‌شود (بدون مجوز اضافه). «لینک مستقیم فایل» ویدیو با همان `VideoApi.resolve` حل می‌شود و در صورت شکست، پیام فارسی نمایش می‌دهد.
+
 ## ۶. حافظه
 
 | منبع | سقف |

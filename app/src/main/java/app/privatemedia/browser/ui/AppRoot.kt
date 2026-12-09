@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -53,6 +54,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Home("خانه", Icons.Default.Home),
     Gallery("گالری", Icons.Default.PhotoLibrary),
     Video("ویدیو", Icons.Default.PlayCircle),
+    Favorites("ستاره‌ها", Icons.Default.Star),
     Downloads("دانلودها", Icons.Default.Download),
     Settings("تنظیمات", Icons.Default.Settings),
 }
@@ -144,6 +146,7 @@ fun AppRoot() {
                         when (tab) {
                             Tab.Gallery -> GalleryScreen(prefs)
                             Tab.Video -> VideoScreen(prefs)
+                            Tab.Favorites -> FavoritesScreen(prefs)
                             Tab.Downloads -> DownloadsScreen()
                             Tab.Settings -> SettingsScreen(
                                 prefs = prefs,
