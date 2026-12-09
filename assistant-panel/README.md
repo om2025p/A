@@ -136,7 +136,7 @@ assistant-panel/
 │       └── translate.py       آداپتور اختیاری
 ├── static/                    رابط فارسی RTL (بدون build)
 ├── tools/publish.py           ابزار انتشار از چت
-├── tests/test_api.py          ۱۳ تست API
+├── tests/test_api.py          ۱۵ تست API
 └── docs/PLAN.md               طرح فنی و امکان‌سنجی
 ```
 
