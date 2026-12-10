@@ -1,6 +1,6 @@
 # فایل‌های خروجی و هش نصب
 
-نسخه: **1.3.0** (versionCode `4`)
+نسخه: **1.4.0** (versionCode `5`)
 پکیج: `app.privatemedia.browser`
 تاریخ ساخت: 2026-12-10
 
@@ -8,30 +8,30 @@
 
 | فایل | بایت | SHA-256 |
 |---|---|---|
-| `PrivateMediaBrowser-1.3.0-release.apk` | 2,337,800 | `8ec506d942d12aa5fc047c95180ba0f428ccfede3e18192a9fb45e097bd1244e` |
-| `PrivateMediaBrowser-1.3.0-release.aab` | 5,613,410 | `7ae6507738ffed8c832812f2a064064f99010e33e7236ed9764127e5c87f4588` |
-| `PrivateMediaBrowser-1.3.0-debug.apk` | 20,938,936 | `beb1f76cdbfd94aa78bee8e45d646f7c57a0c5bd0f7ec6ea07650cc5a73d0c6e` |
+| `PrivateMediaBrowser-1.4.0-release.apk` | 2,321,420 | `81cc5f2d4f712c5b1abcfd24d2e533c4dbea0c8657054abc40e8f14704aac4ca` |
+| `PrivateMediaBrowser-1.4.0-release.aab` | 5,611,733 | `165b57213c1a052367446121b803ad11fbbcd68cd6155da79af6a5178eff5701` |
+| `PrivateMediaBrowser-1.4.0-debug.apk` | 20,938,936 | `787a3456b40f7008a38857f5450239a64ca50cba9a15b69d5ac1dc039767a888` |
 
 برای نصب روزمره، **APK ریلیز** را استفاده کنید: کوچک‌ترین حجم، امضاشده و بهینه‌شده با R8.
 
 ## بررسی هش
 
-فایل `SHA256SUMS-1.3.0.txt` در کنار خروجی‌ها قرار دارد.
+فایل `SHA256SUMS-1.4.0.txt` در کنار خروجی‌ها قرار دارد.
 
 ```bash
 # Linux
-sha256sum -c SHA256SUMS-1.3.0.txt
+sha256sum -c SHA256SUMS-1.4.0.txt
 
 # macOS
-shasum -a 256 -c SHA256SUMS-1.3.0.txt
+shasum -a 256 -c SHA256SUMS-1.4.0.txt
 
 # Termux / اندروید
-sha256sum PrivateMediaBrowser-1.3.0-release.apk
+sha256sum PrivateMediaBrowser-1.4.0-release.apk
 ```
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\PrivateMediaBrowser-1.3.0-release.apk -Algorithm SHA256
+Get-FileHash .\PrivateMediaBrowser-1.4.0-release.apk -Algorithm SHA256
 ```
 
 هش باید دقیقاً با جدول بالا یکی باشد. اگر نبود، فایل ناقص دانلود شده یا دستکاری شده است؛ نصبش نکنید.
@@ -39,7 +39,7 @@ Get-FileHash .\PrivateMediaBrowser-1.3.0-release.apk -Algorithm SHA256
 ## بررسی امضا
 
 ```bash
-apksigner verify --print-certs PrivateMediaBrowser-1.3.0-release.apk
+apksigner verify --print-certs PrivateMediaBrowser-1.4.0-release.apk
 ```
 
 مقدار مورد انتظار:
@@ -65,6 +65,8 @@ Signer #1 certificate SHA-256 digest: 471a9d06fb847730e3c888e4ddffc80ddc20ce7983
 
 | نسخه | فایل | SHA-256 |
 |---|---|---|
+| 1.3.0 | `PrivateMediaBrowser-1.3.0-release.apk` | `8ec506d942d12aa5fc047c95180ba0f428ccfede3e18192a9fb45e097bd1244e` |
+| 1.3.0 | `PrivateMediaBrowser-1.3.0-release.aab` | `7ae6507738ffed8c832812f2a064064f99010e33e7236ed9764127e5c87f4588` |
 | 1.2.0 | `PrivateMediaBrowser-1.2.0-release.apk` | `366a9f3a4418300c0b64ab5bfd627f8c15000804ed6e8b3682a3f23cb9fcfde2` |
 | 1.2.0 | `PrivateMediaBrowser-1.2.0-release.aab` | `3601bcfd06f22c9fcfd3aaeaf09ee7db0459d941210805c784402f5964e166ed` |
 | 1.1.0 | `PrivateMediaBrowser-1.1.0-release.apk` | `c2b069b11c989f0025f9f04807bbadedb9c770bdeb9c71ea89ebb59d197d621b` |

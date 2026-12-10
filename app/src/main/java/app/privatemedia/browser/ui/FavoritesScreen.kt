@@ -2,7 +2,6 @@ package app.privatemedia.browser.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,16 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,9 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
@@ -51,6 +48,8 @@ import app.privatemedia.browser.video.PlayerScreen
 import app.privatemedia.browser.video.VideoCard
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+
+private const val COLUMNS = 3
 
 @Composable
 fun FavoritesScreen(prefs: Prefs) {
@@ -94,33 +93,43 @@ fun FavoritesScreen(prefs: Prefs) {
     ) {
         if (photos.isNotEmpty()) {
             item { SectionTitle("تصاویر (${photos.size})") }
-            items(photos.chunked(3)) { row ->
+            items(photos.chunked(COLUMNS), key = { row -> "p-" + row.joinToString("|") { it.key } }) { row ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     row.forEach { fav ->
-                        FavPhotoCell(
+                        FavMediaCell(
                             fav = fav,
+                            isVideo = false,
                             modifier = Modifier.weight(1f),
                             onClick = { openKey = fav.key },
                             onLongClick = { menuFor = fav },
                         )
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
 
         if (videos.isNotEmpty()) {
             item { SectionTitle("ویدیوها (${videos.size})") }
-            items(videos, key = { "v-" + it.key }) { fav ->
-                FavVideoRow(
-                    fav = fav,
-                    onClick = { playing = fav },
-                    onCopy = { copyLink(ctx, fav.key) },
-                    onRemove = { Favorites.remove(fav) },
-                )
+            items(videos.chunked(COLUMNS), key = { row -> "v-" + row.joinToString("|") { it.key } }) { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    row.forEach { fav ->
+                        FavMediaCell(
+                            fav = fav,
+                            isVideo = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = { playing = fav },
+                            onLongClick = { menuFor = fav },
+                        )
+                    }
+                    repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
 
@@ -178,14 +187,17 @@ private fun SectionTitle(text: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FavPhotoCell(
+private fun FavMediaCell(
     fav: Favorite,
+    isVideo: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val thumb = remember(fav.mediaUrl) { MediaUrlRewriter.thumb(fav.mediaUrl, 240) }
+    val source = remember(fav.mediaUrl, fav.thumb) {
+        if (isVideo && fav.thumb.isNotBlank()) fav.thumb else MediaUrlRewriter.thumb(fav.mediaUrl, 240)
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -193,60 +205,28 @@ private fun FavPhotoCell(
             .aspectRatio(4f / 5f)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(ctx).data(thumb).build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-@Composable
-private fun FavVideoRow(
-    fav: Favorite,
-    onClick: () -> Unit,
-    onCopy: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    val ctx = LocalContext.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            Modifier.padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Box(Modifier.fillMaxSize()) {
             AsyncImage(
-                model = ImageRequest.Builder(ctx).data(fav.thumb).build(),
+                model = ImageRequest.Builder(ctx).data(source).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(72.dp)
-                    .aspectRatio(3f / 4f)
-                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)),
+                modifier = Modifier.fillMaxSize(),
             )
-            Text(
-                fav.title.ifBlank { "ویدیو" },
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onCopy) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "کپی لینک", modifier = Modifier.size(20.dp))
-            }
-            IconButton(onClick = onRemove) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "حذف از ستاره‌ها",
-                    modifier = Modifier.size(20.dp),
-                )
+            if (isVideo) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(34.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.PlayArrow,
+                        contentDescription = "ویدیو",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
