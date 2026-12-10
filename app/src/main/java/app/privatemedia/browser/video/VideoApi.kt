@@ -4,6 +4,8 @@ import app.privatemedia.browser.core.HtmlText
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.Net
 import app.privatemedia.browser.core.SITE_HOST
+import app.privatemedia.browser.core.Sites
+import app.privatemedia.browser.gallery.WordPressApi
 import app.privatemedia.browser.core.VideoMeta
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -86,6 +88,16 @@ object VideoApi {
 
     fun postIdFromUrl(url: String): Long? =
         Regex("(\\d{4,})/?$").find(url.trimEnd('/'))?.groupValues?.get(1)?.toLongOrNull()
+
+    /** Picks the parser that matches the site the URL belongs to. */
+    suspend fun resolveAny(videoPageUrl: String): VideoMeta? {
+        val site = Sites.siteOf(videoPageUrl) ?: Sites.active
+        return if (Sites.engineOf(site) == Sites.KIND_WORDPRESS) {
+            WordPressApi.resolve(videoPageUrl)
+        } else {
+            resolve(videoPageUrl)
+        }
+    }
 
     suspend fun resolve(videoPageUrl: String): VideoMeta? {
         val id = postIdFromUrl(videoPageUrl)

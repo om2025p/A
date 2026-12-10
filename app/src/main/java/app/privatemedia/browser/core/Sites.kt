@@ -11,19 +11,28 @@ import kotlinx.serialization.json.Json
 import java.net.URI
 
 @Serializable
-data class Site(val id: String, val name: String, val url: String)
+data class Site(
+    val id: String,
+    val name: String,
+    val url: String,
+    /** Empty means "guess from the host", so site lists saved before 1.9.0 keep working. */
+    val kind: String = "",
+)
 
 object Sites {
     const val KIR2KOS_ID = "kir2kos"
     const val LUTICLIP_ID = "luticlip"
+
+    const val KIND_K2K = "k2k"
+    const val KIND_WORDPRESS = "wordpress"
 
     private const val PREFS = "pmb_sites"
     private const val KEY_LIST = "list"
     private const val KEY_ACTIVE = "active"
 
     private val defaults = listOf(
-        Site(KIR2KOS_ID, "Kir2Kos", DEFAULT_HOME),
-        Site(LUTICLIP_ID, "LutiClip", "https://luticlip.com/"),
+        Site(KIR2KOS_ID, "Kir2Kos", DEFAULT_HOME, KIND_K2K),
+        Site(LUTICLIP_ID, "LutiClip", "https://luticlip.com/", KIND_WORDPRESS),
     )
 
     private var store: SharedPreferences? = null
@@ -98,6 +107,13 @@ object Sites {
     }
 
     fun siteOf(url: String): Site? = items.firstOrNull { sameHost(url, it.url) }
+
+    /** Which gallery/video parser feeds the tabs for this site. */
+    fun engineOf(site: Site): String = when {
+        site.kind == KIND_WORDPRESS || site.kind == KIND_K2K -> site.kind
+        hostOf(site.url)?.endsWith("luticlip.com") == true -> KIND_WORDPRESS
+        else -> KIND_K2K
+    }
 
     fun sameHost(a: String, b: String): Boolean {
         val ha = hostOf(a) ?: return false

@@ -68,6 +68,8 @@ import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.core.PageMemory
+import app.privatemedia.browser.core.Sites
+import app.privatemedia.browser.gallery.WordPressApi
 import app.privatemedia.browser.ui.PageJumpChip
 import app.privatemedia.browser.ui.StarButton
 import app.privatemedia.browser.ui.copyLink
@@ -76,25 +78,47 @@ import app.privatemedia.browser.web.findActivity
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
+import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class VideoController {
-    var videos by mutableStateOf(cacheVideos)
+    private val site = Sites.active
+    private val siteId = site.id
+    private val engine = Sites.engineOf(site)
+
+    var videos by mutableStateOf(videosBySite[siteId] ?: emptyList())
         private set
     var loading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
-    var end by mutableStateOf(cacheEnd)
+    var end by mutableStateOf(endBySite[siteId] ?: false)
         private set
     var pageNumber by mutableStateOf(startPage())
         private set
 
+    /** Index in [videos] where the last loaded page starts; used to keep the scroll offset. */
+    var lastPageStart by mutableStateOf(0)
+        private set
+
     private var page = startPage()
 
-    private fun startPage(): Int = if (cachePage > 0) cachePage else PageMemory.videoPage().coerceAtLeast(1)
+    fun siteId(): String = siteId
+
+    private fun startPage(): Int = pageBySite[siteId] ?: PageMemory.videoPage(siteId).coerceAtLeast(1)
+
+    private suspend fun fetch(target: Int): List<VideoCard> = try {
+        if (engine == Sites.KIND_WORDPRESS) {
+            WordPressApi.videos(site.url, target)
+        } else {
+            VideoApi.page(target, VideoApi.PAGE_SIZE)
+        }
+    } catch (e: IOException) {
+        // A WordPress archive answers 404 once past the last page.
+        if (engine == Sites.KIND_WORDPRESS && e.message?.contains("HTTP 404") == true) emptyList() else throw e
+    }
 
     /** Loads the remembered page after a cold start; falls back to page 1 on failure. */
     suspend fun restoreOrLoad() {
@@ -108,10 +132,11 @@ class VideoController {
         loading = true
         error = null
         try {
-            val next = VideoApi.page(page + 1, VideoApi.PAGE_SIZE)
+            val next = fetch(page + 1)
             if (next.isEmpty()) {
                 end = true
             } else {
+                lastPageStart = videos.size
                 page += 1
                 pageNumber = page
                 videos = (videos + next).distinctBy { it.url }
@@ -120,10 +145,7 @@ class VideoController {
             error = "بارگذاری ویدیوها ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
-            cacheVideos = videos
-            cachePage = page
-            cacheEnd = end
-            PageMemory.setVideoPage(page)
+            remember()
         }
     }
 
@@ -134,40 +156,45 @@ class VideoController {
         loading = true
         error = null
         return try {
-            val next = VideoApi.page(target, VideoApi.PAGE_SIZE)
+            val next = fetch(target)
             if (next.isEmpty()) {
                 "صفحهٔ $target وجود ندارد"
             } else {
                 videos = next
                 page = target
                 pageNumber = target
-                end = next.size < VideoApi.PAGE_SIZE
+                lastPageStart = 0
+                end = false
                 null
             }
         } catch (e: Exception) {
             "بارگذاری صفحه ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
-            cacheVideos = videos
-            cachePage = page
-            cacheEnd = end
-            PageMemory.setVideoPage(page)
+            remember()
         }
     }
 
-    // Keeps the loaded pages alive across tab switches and rotation, so returning to the
-    // video grid restores the same offset instead of refetching page 1.
+    private fun remember() {
+        videosBySite[siteId] = videos
+        pageBySite[siteId] = page
+        endBySite[siteId] = end
+        PageMemory.setVideoPage(siteId, page)
+    }
+
+    // Keeps each site's loaded pages alive across tab and site switches, so returning to a
+    // site restores the same grid instead of refetching page 1.
     private companion object {
-        var cacheVideos: List<VideoCard> = emptyList()
-        var cachePage = 0
-        var cacheEnd = false
+        val videosBySite = mutableMapOf<String, List<VideoCard>>()
+        val pageBySite = mutableMapOf<String, Int>()
+        val endBySite = mutableMapOf<String, Boolean>()
     }
 }
 
 @Composable
 fun VideoScreen(prefs: Prefs) {
     val ctx = LocalContext.current
-    val controller = remember { VideoController() }
+    val controller = remember(Sites.activeId) { VideoController() }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf<VideoCard?>(null) }
@@ -177,10 +204,10 @@ fun VideoScreen(prefs: Prefs) {
         controller.restoreOrLoad()
     }
 
-    var scrollRestored by remember { mutableStateOf(false) }
+    var scrollRestored by remember(Sites.activeId) { mutableStateOf(false) }
     LaunchedEffect(controller.videos.size) {
         if (!scrollRestored && controller.videos.isNotEmpty()) {
-            val saved = PageMemory.videoIndex().coerceIn(0, controller.videos.size - 1)
+            val saved = PageMemory.videoIndex(controller.siteId()).coerceIn(0, controller.videos.size - 1)
             if (saved > 0) gridState.scrollToItem(saved)
             scrollRestored = true
         }
@@ -190,8 +217,7 @@ fun VideoScreen(prefs: Prefs) {
         snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest { index ->
             delay(700)
             // Stored relative to the last loaded page, which is what a cold start re-fetches.
-            val base = (controller.pageNumber - 1) * VideoApi.PAGE_SIZE
-            PageMemory.setVideoIndex((index - base).coerceAtLeast(0))
+            PageMemory.setVideoIndex(controller.siteId(), (index - controller.lastPageStart).coerceAtLeast(0))
         }
     }
 
@@ -271,7 +297,7 @@ fun VideoScreen(prefs: Prefs) {
                 onCopyLink = { copyLink(ctx, video.url) },
                 onCopyDirect = {
                     scope.launch {
-                        val meta = withContext(Dispatchers.IO) { VideoApi.resolve(video.url) }
+                        val meta = withContext(Dispatchers.IO) { VideoApi.resolveAny(video.url) }
                         if (meta != null) {
                             copyLink(ctx, meta.streamUrl, "لینک فایل کپی شد")
                         } else {
@@ -385,7 +411,7 @@ fun PlayerScreen(video: VideoCard, autoplay: Boolean, onClose: () -> Unit) {
     LaunchedEffect(video.url) {
         loading = true
         error = null
-        val resolved = withContext(Dispatchers.IO) { VideoApi.resolve(video.url) }
+        val resolved = withContext(Dispatchers.IO) { VideoApi.resolveAny(video.url) }
         if (resolved == null) {
             error = "آدرس پخش این ویدیو پیدا نشد."
         } else {

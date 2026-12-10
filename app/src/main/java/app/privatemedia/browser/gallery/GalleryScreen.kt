@@ -63,6 +63,7 @@ import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.PageMemory
+import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.ui.PageJumpChip
@@ -74,23 +75,45 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
+import java.io.IOException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class GalleryController {
-    var items by mutableStateOf(cacheItems)
+    private val site = Sites.active
+    private val siteId = site.id
+    private val engine = Sites.engineOf(site)
+
+    var items by mutableStateOf(itemsBySite[siteId] ?: emptyList())
         private set
     var loading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
-    var end by mutableStateOf(cacheEnd)
+    var end by mutableStateOf(endBySite[siteId] ?: false)
         private set
     var pageNumber by mutableStateOf(startPage())
         private set
 
+    /** Index in [items] where the last loaded page starts; used to keep the scroll offset. */
+    var lastPageStart by mutableStateOf(0)
+        private set
+
     private var page = startPage()
 
-    private fun startPage(): Int = if (cachePage > 0) cachePage else PageMemory.galleryPage().coerceAtLeast(1)
+    fun siteId(): String = siteId
+
+    private fun startPage(): Int = pageBySite[siteId] ?: PageMemory.galleryPage(siteId).coerceAtLeast(1)
+
+    private suspend fun fetch(target: Int): List<PhotoItem> = try {
+        if (engine == Sites.KIND_WORDPRESS) {
+            WordPressApi.photos(site.url, target)
+        } else {
+            GalleryApi.page(target, GalleryApi.PAGE_SIZE)
+        }
+    } catch (e: IOException) {
+        // A WordPress archive answers 404 once past the last page.
+        if (engine == Sites.KIND_WORDPRESS && e.message?.contains("HTTP 404") == true) emptyList() else throw e
+    }
 
     /** Loads the remembered page after a cold start; falls back to page 1 on failure. */
     suspend fun restoreOrLoad() {
@@ -104,10 +127,11 @@ class GalleryController {
         loading = true
         error = null
         try {
-            val next = GalleryApi.page(page + 1, GalleryApi.PAGE_SIZE)
+            val next = fetch(page + 1)
             if (next.isEmpty()) {
                 end = true
             } else {
+                lastPageStart = items.size
                 page += 1
                 pageNumber = page
                 items = (items + next).distinctBy { it.id }
@@ -116,10 +140,7 @@ class GalleryController {
             error = "بارگذاری گالری ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
-            cacheItems = items
-            cachePage = page
-            cacheEnd = end
-            PageMemory.setGalleryPage(page)
+            remember()
         }
     }
 
@@ -130,40 +151,45 @@ class GalleryController {
         loading = true
         error = null
         return try {
-            val next = GalleryApi.page(target, GalleryApi.PAGE_SIZE)
+            val next = fetch(target)
             if (next.isEmpty()) {
                 "صفحهٔ $target وجود ندارد"
             } else {
                 items = next
                 page = target
                 pageNumber = target
-                end = next.size < GalleryApi.PAGE_SIZE
+                lastPageStart = 0
+                end = false
                 null
             }
         } catch (e: Exception) {
             "بارگذاری صفحه ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
-            cacheItems = items
-            cachePage = page
-            cacheEnd = end
-            PageMemory.setGalleryPage(page)
+            remember()
         }
     }
 
-    // Keeps the loaded pages alive across tab switches and rotation, so returning to the
-    // gallery restores the grid at the same offset instead of refetching page 1.
+    private fun remember() {
+        itemsBySite[siteId] = items
+        pageBySite[siteId] = page
+        endBySite[siteId] = end
+        PageMemory.setGalleryPage(siteId, page)
+    }
+
+    // Keeps each site's loaded pages alive across tab and site switches, so returning to a
+    // site restores the same grid instead of refetching page 1.
     private companion object {
-        var cacheItems: List<PhotoItem> = emptyList()
-        var cachePage = 0
-        var cacheEnd = false
+        val itemsBySite = mutableMapOf<String, List<PhotoItem>>()
+        val pageBySite = mutableMapOf<String, Int>()
+        val endBySite = mutableMapOf<String, Boolean>()
     }
 }
 
 @Composable
 fun GalleryScreen(prefs: Prefs) {
     val ctx = LocalContext.current
-    val controller = remember { GalleryController() }
+    val controller = remember(Sites.activeId) { GalleryController() }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var openIndex by remember { mutableStateOf<Int?>(null) }
@@ -173,10 +199,10 @@ fun GalleryScreen(prefs: Prefs) {
         controller.restoreOrLoad()
     }
 
-    var scrollRestored by remember { mutableStateOf(false) }
+    var scrollRestored by remember(Sites.activeId) { mutableStateOf(false) }
     LaunchedEffect(controller.items.size) {
         if (!scrollRestored && controller.items.isNotEmpty()) {
-            val saved = PageMemory.galleryIndex().coerceIn(0, controller.items.size - 1)
+            val saved = PageMemory.galleryIndex(controller.siteId()).coerceIn(0, controller.items.size - 1)
             if (saved > 0) gridState.scrollToItem(saved)
             scrollRestored = true
         }
@@ -186,8 +212,7 @@ fun GalleryScreen(prefs: Prefs) {
         snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest { index ->
             delay(700)
             // Stored relative to the last loaded page, which is what a cold start re-fetches.
-            val base = (controller.pageNumber - 1) * GalleryApi.PAGE_SIZE
-            PageMemory.setGalleryIndex((index - base).coerceAtLeast(0))
+            PageMemory.setGalleryIndex(controller.siteId(), (index - controller.lastPageStart).coerceAtLeast(0))
         }
     }
 

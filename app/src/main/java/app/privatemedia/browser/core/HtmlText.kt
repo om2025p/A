@@ -74,6 +74,20 @@ object HtmlText {
             }
         }
 
+        // Plain HTML5 players: <video poster=".."><source src=".."></video>
+        if (stream == null) {
+            val video = Regex("<video\\b[^>]*>", RegexOption.IGNORE_CASE).find(html)?.value
+            if (video != null) {
+                poster = poster ?: Regex("\\sposter=\"([^\"]+)\"").find(video)?.groupValues?.get(1)
+                stream = Regex("\\ssrc=\"([^\"]+)\"").find(video)?.groupValues?.get(1)
+                    ?.takeIf { it.contains(".mp4") || it.contains(".webm") }
+            }
+            if (stream == null) {
+                stream = Regex("<source\\b[^>]*src=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+                    .find(html)?.groupValues?.get(1)
+            }
+        }
+
         val src = stream?.replace("\\/", "/")?.let { MediaUrlRewriter.absolute(pageUrl, it) } ?: return null
         if (src.isBlank()) return null
 

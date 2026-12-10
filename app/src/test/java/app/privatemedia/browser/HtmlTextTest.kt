@@ -56,4 +56,20 @@ class HtmlTextTest {
         assertTrue(heights.containsAll(listOf(1280, 720, 480)))
         assertTrue(!heights.contains(240))
     }
+
+    @Test
+    fun readsPlainHtml5VideoSource() {
+        val html = """
+            <html><body>
+            <video class="video-js" controls poster="https://luticlip.com/p.jpg">
+              <source src="https://cdn.example.com/clip.mp4" type="video/mp4" />
+            </video>
+            </body></html>
+        """.trimIndent()
+
+        val meta = HtmlText.videoMeta(html, "https://luticlip.com/post/")
+
+        assertEquals("https://cdn.example.com/clip.mp4", meta?.streamUrl)
+        assertEquals("https://luticlip.com/p.jpg", meta?.poster)
+    }
 }

@@ -117,6 +117,16 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - `AppRoot` با `LaunchedEffect(Sites.activeId)` سایت فعال را می‌سنجد؛ اگر میزبان فعلی WebView با سایت فعال فرق داشت، اسکرول فعلی ذخیره و `lastUrl` سایت مقصد (یا نشانی خانه) بارگذاری می‌شود.
 - `WebViewClient.doUpdateVisitedHistory` نشانی دیده‌شده را برای سایتی که میزبانش با آن مطابق است ثبت می‌کند.
 
+## ۵٫۸. موتور گالری و ویدیو بر پایهٔ سایت
+
+- `Site.kind` مقدار `k2k` یا `wordpress` را نگه می‌دارد؛ خالی باشد از روی میزبان حدس زده می‌شود تا فهرست‌های ذخیره‌شده در 1.8.0 خراب نشوند (`Sites.engineOf`).
+- `gallery/WordPressApi.kt`: آرشیو `/page/N/` را با regex می‌خواند (`<article data-post-id>`, `data-main-thumb`, `class="duration"`, `class="hd-video"`). فقط کارت‌های رسانه‌ای (`video-preview-item` یا `post-thumbnail`) قبول می‌شوند تا مطالب متنی وارد نشوند.
+- `WordPressApi.photos` پوستر کارت‌ها را به `PhotoItem` و `WordPressApi.videos` کارت‌ها را به `VideoCard` تبدیل می‌کند.
+- `WordPressApi.resolve` صفحهٔ پست را می‌خواند و از `HtmlText.videoMeta` استفاده می‌کند؛ این تابع حالا `<video src>` و `<source src>` سادهٔ HTML5 را هم می‌فهمد.
+- `VideoApi.resolveAny` بر اساس `Sites.siteOf(url)` موتور درست را انتخاب می‌کند.
+- کنترلرها کش و شمارهٔ صفحه را در نقشه‌های کلید‌دار با `siteId` نگه می‌دارند (`itemsBySite`, `pageBySite`, `endBySite`) و `PageMemory` هم کلید هر سایت را جدا ذخیره می‌کند.
+- پایان آرشیو وردپرس با `HTTP 404` تشخیص داده می‌شود و به‌جای خطا، «پایان فهرست» علامت می‌خورد.
+
 ## ۶. حافظه
 
 | منبع | سقف |

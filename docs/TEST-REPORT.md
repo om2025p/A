@@ -16,14 +16,14 @@
 
 | خروجی | بایت | حجم تقریبی |
 |---|---|---|
-| `app-debug.apk` | ۲۰٬۹۸۸٬۰۸۸ | ۲۰٫۰ MiB |
-| `app-release.apk` | ۲٬۳۵۴٬۱۸۸ | ۲٫۲۴ MiB |
-| `app-release.aab` | ۵٬۶۷۴٬۴۱۰ | ۵٫۴۱ MiB |
+| `app-debug.apk` | ۲۱٬۰۵۱٬۹۱۵ | ۲۰٫۱ MiB |
+| `app-release.apk` | ۲٬۳۵۴٬۱۸۴ | ۲٫۲۴ MiB |
+| `app-release.aab` | ۵٬۶۸۰٬۷۲۳ | ۵٫۴۲ MiB |
 
 - `assembleRelease` با R8 (minify + shrinkResources) موفق.
 - `lintVitalRelease` موفق.
 - امضای ریلیز: `CN=Private Media Browser`، SHA-256 گواهی `471a9d06…c7d359`.
-- `aapt2 dump badging`: پکیج `app.privatemedia.browser`، نسخهٔ `1.8.0` (کد ۹)، targetSdk 35.
+- `aapt2 dump badging`: پکیج `app.privatemedia.browser`، نسخهٔ `1.9.0` (کد ۱۰)، targetSdk 35.
 - هش SHA-256 هر سه فایل و بررسی امضا: [`ARTIFACTS.md`](ARTIFACTS.md).
 - مجوزها فقط: `INTERNET`، `ACCESS_NETWORK_STATE`. (مجوز `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` توسط androidx اضافه شده و سطحی است.)
 
