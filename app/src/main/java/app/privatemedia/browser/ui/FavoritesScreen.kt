@@ -36,10 +36,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
+import app.privatemedia.browser.core.Jalali
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.gallery.PhotoItem
@@ -56,7 +58,6 @@ fun FavoritesScreen(prefs: Prefs) {
     val ctx = LocalContext.current
     val all = Favorites.items
     val photos = all.filter { it.kind == FavoriteKind.Photo }
-    val videos = all.filter { it.kind == FavoriteKind.Video }
 
     var openKey by remember { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<Favorite?>(null) }
@@ -86,14 +87,21 @@ fun FavoritesScreen(prefs: Prefs) {
         return
     }
 
+    // Newest first, then grouped by local calendar day so each header matches the day
+    // the item was starred.
+    val byDay = all.sortedByDescending { it.addedAt }.groupBy { Jalali.dayStart(it.addedAt) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (photos.isNotEmpty()) {
-            item { SectionTitle("تصاویر (${photos.size})") }
-            items(photos.chunked(COLUMNS), key = { row -> "p-" + row.joinToString("|") { it.key } }) { row ->
+        byDay.forEach { (day, dayItems) ->
+            item(key = "day-$day") { DayHeader(day, dayItems) }
+            items(
+                dayItems.chunked(COLUMNS),
+                key = { row -> "row-$day-" + row.joinToString("|") { it.kind.name + it.key } },
+            ) { row ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -101,30 +109,11 @@ fun FavoritesScreen(prefs: Prefs) {
                     row.forEach { fav ->
                         FavMediaCell(
                             fav = fav,
-                            isVideo = false,
+                            isVideo = fav.kind == FavoriteKind.Video,
                             modifier = Modifier.weight(1f),
-                            onClick = { openKey = fav.key },
-                            onLongClick = { menuFor = fav },
-                        )
-                    }
-                    repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-
-        if (videos.isNotEmpty()) {
-            item { SectionTitle("ویدیوها (${videos.size})") }
-            items(videos.chunked(COLUMNS), key = { row -> "v-" + row.joinToString("|") { it.key } }) { row ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    row.forEach { fav ->
-                        FavMediaCell(
-                            fav = fav,
-                            isVideo = true,
-                            modifier = Modifier.weight(1f),
-                            onClick = { playing = fav },
+                            onClick = {
+                                if (fav.kind == FavoriteKind.Photo) openKey = fav.key else playing = fav
+                            },
                             onLongClick = { menuFor = fav },
                         )
                     }
@@ -176,13 +165,36 @@ fun FavoritesScreen(prefs: Prefs) {
 private fun Favorite.toPhotoItem() = PhotoItem(id = addedAt, url = mediaUrl, permalink = key)
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-    )
+private fun DayHeader(day: Long, items: List<Favorite>) {
+    val photoCount = items.count { it.kind == FavoriteKind.Photo }
+    val videoCount = items.count { it.kind == FavoriteKind.Video }
+    val counts = buildList {
+        if (photoCount > 0) add("${Jalali.toPersianDigits(photoCount.toString())} تصویر")
+        if (videoCount > 0) add("${Jalali.toPersianDigits(videoCount.toString())} ویدیو")
+    }.joinToString(" · ")
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            Jalali.dayLabel(day),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            counts,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
