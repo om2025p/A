@@ -55,6 +55,8 @@ class SmsReceiver : BroadcastReceiver() {
 
                     val name = locator.contacts.nameFor(address)
                     val threadId = PhoneNumbers.threadIdFor(context, address) ?: 0L
+                    // اعلان خاموش: پیام ذخیره می‌شود ولی پاپ‌آپ و اعلان نمی‌آید.
+                    if (locator.smsRepo.isMuted(threadId)) return@forEach
                     val popupShown = PopupRouter.handleIncoming(
                         context = context,
                         address = address,

@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Unarchive
@@ -83,6 +85,7 @@ import ir.imana.messenger.data.db.BlockedNumber
 import ir.imana.messenger.data.SmsRepository
 import ir.imana.messenger.data.db.ThreadFlag
 import ir.imana.messenger.data.db.withArchive
+import ir.imana.messenger.data.db.withMute
 import ir.imana.messenger.data.db.withPin
 import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.data.model.MessageHit
@@ -218,6 +221,13 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val current = flagDao.forThread(conversation.threadId)
             flagDao.upsert(current.withArchive(conversation.threadId, !(current?.archived ?: false)))
+        }
+    }
+
+    fun toggleMute(conversation: Conversation) {
+        viewModelScope.launch {
+            val current = flagDao.forThread(conversation.threadId)
+            flagDao.upsert(current.withMute(conversation.threadId, !(current?.muted ?: false)))
         }
     }
 
@@ -568,6 +578,7 @@ fun ConversationsScreen(
                                     onClick = { onOpenChat(conversation.threadId, conversation.address) },
                                     onPin = { vm.togglePin(conversation) },
                                     onArchive = { vm.toggleArchive(conversation) },
+                                    onMute = { vm.toggleMute(conversation) },
                                     onBlock = {
                                         pendingAction = ConfirmAction(
                                             title = "مسدودسازی شماره",
@@ -652,6 +663,7 @@ private fun ConversationRow(
     onClick: () -> Unit,
     onPin: () -> Unit,
     onArchive: () -> Unit,
+    onMute: () -> Unit,
     onBlock: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -674,6 +686,15 @@ private fun ConversationRow(
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
                             tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (conversation.muted) {
+                        Icon(
+                            Icons.Filled.NotificationsOff,
+                            contentDescription = "اعلان خاموش است",
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(4.dp))
                     }
@@ -761,6 +782,19 @@ private fun ConversationRow(
                 onClick = {
                     menu = false
                     onArchive()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(if (conversation.muted) "روشن کردن اعلان" else "خاموش کردن اعلان") },
+                leadingIcon = {
+                    Icon(
+                        if (conversation.muted) Icons.Filled.Notifications else Icons.Filled.NotificationsOff,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    menu = false
+                    onMute()
                 },
             )
             DropdownMenuItem(

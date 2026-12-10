@@ -91,6 +91,11 @@ data class StoredMessage(
     val subscriptionId: Int,
 )
 
+data class AddressCount(
+    val address: String,
+    val total: Int,
+)
+
 data class ThreadSummary(
     val threadId: Long,
     val address: String,

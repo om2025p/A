@@ -82,9 +82,12 @@ import java.util.Locale
 import ir.imana.messenger.data.db.BlockedNumber
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.util.PhoneNumbers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -175,6 +178,18 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val addressCounts: StateFlow<List<ir.imana.messenger.data.db.AddressCount>> =
+        locator.db.messageDao().countsByAddress()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun messagesFor(number: String): Flow<List<ir.imana.messenger.data.db.StoredMessage>> = flow {
+        val addresses = withContext(Dispatchers.IO) {
+            runCatching { locator.db.messageDao().distinctAddresses() }.getOrDefault(emptyList())
+        }.filter { ir.imana.messenger.util.PhoneNumbers.sameNumber(it, number) }
+        if (addresses.isEmpty()) emit(emptyList())
+        else emitAll(locator.db.messageDao().flowByAddresses(addresses))
+    }
 
     val messageNoticeTimeout: StateFlow<Int> = locator.settings.messageNoticeTimeout
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ir.imana.messenger.util.NoticeTimeout.DEFAULT_MESSAGES)

@@ -20,6 +20,7 @@ data class Conversation(
     val pinned: Boolean = false,
     val archived: Boolean = false,
     val blocked: Boolean = false,
+    val muted: Boolean = false,
     val pendingCount: Int = 0,
     val pendingBody: String? = null,
     val messageCount: Int = 0,

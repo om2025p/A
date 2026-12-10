@@ -184,6 +184,15 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE address = :address ORDER BY date ASC")
     suspend fun byAddressOnce(address: String): List<StoredMessage>
 
+    @Query("SELECT DISTINCT address FROM messages")
+    suspend fun distinctAddresses(): List<String>
+
+    @Query("SELECT * FROM messages WHERE address IN (:addresses) ORDER BY date ASC")
+    fun flowByAddresses(addresses: List<String>): Flow<List<StoredMessage>>
+
+    @Query("SELECT address AS address, COUNT(*) AS total FROM messages GROUP BY address")
+    fun countsByAddress(): Flow<List<AddressCount>>
+
     @Query("SELECT COUNT(DISTINCT threadId) FROM messages")
     suspend fun threadCount(): Int
 

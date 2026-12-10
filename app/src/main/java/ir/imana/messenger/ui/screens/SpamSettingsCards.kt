@@ -1,25 +1,38 @@
 package ir.imana.messenger.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -32,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.imana.messenger.data.db.BlockedNumber
+import ir.imana.messenger.data.db.StoredMessage
+import ir.imana.messenger.ui.screens.PersianDate
 import ir.imana.messenger.util.PhoneNumbers
 
 @Composable
@@ -139,21 +154,27 @@ private fun KeywordEditor(
 @Composable
 fun BlockedNumbersCard(vm: SettingsViewModel) {
     val blocked by vm.blocked.collectAsState()
+    val counts by vm.addressCounts.collectAsState()
+    val countByNumber = remember(counts) {
+        counts.associate { PhoneNumbers.canonical(it.address) to it.total }
+    }
     val auto = remember(blocked) { blocked.filter { it.auto } }
     val manual = remember(blocked) { blocked.filterNot { it.auto } }
     var tab by remember { mutableIntStateOf(0) }
+    var expanded by remember { mutableStateOf<String?>(null) }
+    var viewing by remember { mutableStateOf<BlockedNumber?>(null) }
     val current = if (tab == 0) auto else manual
 
     SettingCard(title = "زندان مسدودها") {
         TabRow(selectedTabIndex = tab) {
             Tab(
                 selected = tab == 0,
-                onClick = { tab = 0 },
+                onClick = { tab = 0; expanded = null },
                 text = { Text("تبلیغات (" + PhoneNumbers.toPersianDigits(auto.size.toString()) + ")") },
             )
             Tab(
                 selected = tab == 1,
-                onClick = { tab = 1 },
+                onClick = { tab = 1; expanded = null },
                 text = { Text("دستی (" + PhoneNumbers.toPersianDigits(manual.size.toString()) + ")") },
             )
         }
@@ -167,21 +188,64 @@ fun BlockedNumbersCard(vm: SettingsViewModel) {
             )
         } else {
             Column(Modifier.fillMaxWidth()) {
-                current.take(30).forEach { item ->
-                    BlockedRow(item) { vm.unblock(item.number) }
+                current.take(100).forEach { item ->
+                    val open = expanded == item.number
+                    BlockedHeaderRow(
+                        item = item,
+                        messageCount = countByNumber[item.number] ?: 0,
+                        expanded = open,
+                        onToggle = { expanded = if (open) null else item.number },
+                        onShowMessages = { viewing = item },
+                        onUnblock = { vm.unblock(item.number) },
+                    )
+                    AnimatedVisibility(visible = open) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 32.dp, bottom = 4.dp),
+                        ) {
+                            TextButton(onClick = { viewing = item }) { Text("دیدن پیام‌ها") }
+                            TextButton(onClick = { vm.unblock(item.number) }) { Text("آزاد کن") }
+                        }
+                    }
                     HorizontalDivider()
+                }
+                if (current.size > 100) {
+                    Text(
+                        "و " + PhoneNumbers.toPersianDigits((current.size - 100).toString()) + " شمارهٔ دیگر…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
             }
         }
     }
+
+    viewing?.let { item ->
+        QuarantineDialog(vm = vm, item = item, onClose = { viewing = null })
+    }
 }
 
 @Composable
-private fun BlockedRow(item: BlockedNumber, onUnblock: () -> Unit) {
+private fun BlockedHeaderRow(
+    item: BlockedNumber,
+    messageCount: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onShowMessages: () -> Unit,
+    onUnblock: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(
+            if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(4.dp))
         Icon(Icons.Filled.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
@@ -190,18 +254,88 @@ private fun BlockedRow(item: BlockedNumber, onUnblock: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             val reason = item.reason
-            if (!reason.isNullOrBlank()) {
-                Text(reason, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else {
+            Text(
+                text = when {
+                    !reason.isNullOrBlank() -> reason
+                    else -> dateLabel(item.createdAt)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (messageCount > 0) {
+            Text(
+                PhoneNumbers.toPersianDigits(messageCount.toString()) + " پیام",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "گزینه‌ها")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("دیدن پیام‌ها") },
+                    onClick = { menuOpen = false; onShowMessages() },
+                )
+                DropdownMenuItem(
+                    text = { Text("آزاد کن") },
+                    onClick = { menuOpen = false; onUnblock() },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuarantineDialog(vm: SettingsViewModel, item: BlockedNumber, onClose: () -> Unit) {
+    val flow = remember(item.number) { vm.messagesFor(item.number) }
+    val messages: List<StoredMessage> by flow.collectAsState(initial = emptyList<StoredMessage>())
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = {
+            Column {
+                Text(PhoneNumbers.toEnglishDigits(item.number), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    dateLabel(item.createdAt),
+                    if (messages.isEmpty()) "پیامی در آرشیو نیست"
+                    else PhoneNumbers.toPersianDigits(messages.size.toString()) + " پیام",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-        TextButton(onClick = onUnblock) { Text("آزاد کن") }
-    }
+        },
+        text = {
+            if (messages.isEmpty()) {
+                Text(
+                    "پیام‌های این شماره در آرشیو گوشی پیدا نشد.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    items(messages.asReversed(), key = { it.id }) { message ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(
+                                dateLabel(message.date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(message.body, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("بستن") } },
+        dismissButton = {
+            TextButton(onClick = { vm.unblock(item.number); onClose() }) { Text("آزاد کن") }
+        },
+    )
 }
 
 private fun dateLabel(millis: Long): String {

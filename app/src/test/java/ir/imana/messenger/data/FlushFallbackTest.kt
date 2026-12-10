@@ -1,6 +1,7 @@
 package ir.imana.messenger.data
 
 import androidx.test.core.app.ApplicationProvider
+import ir.imana.messenger.data.db.AddressCount
 import ir.imana.messenger.data.db.MessageDao
 import ir.imana.messenger.data.db.StoredMessage
 import ir.imana.messenger.data.db.ThreadSummary
@@ -43,6 +44,9 @@ class FlushFallbackTest {
 
         override fun flowByThread(threadId: Long): Flow<List<StoredMessage>> = emptyFlow()
         override fun flowByAddress(address: String): Flow<List<StoredMessage>> = emptyFlow()
+        override suspend fun distinctAddresses(): List<String> = stored.map { it.address }.distinct()
+        override fun flowByAddresses(addresses: List<String>): Flow<List<StoredMessage>> = emptyFlow()
+        override fun countsByAddress(): Flow<List<AddressCount>> = emptyFlow()
         override suspend fun byThreadOnce(threadId: Long) = stored.filter { it.threadId == threadId }
         override suspend fun byAddressOnce(address: String) = stored.filter { it.address == address }
         override suspend fun threadCount() = stored.map { it.threadId }.distinct().size

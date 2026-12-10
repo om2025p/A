@@ -227,6 +227,7 @@ class SmsRepository(
                 pinned = flag?.pinned ?: false,
                 archived = flag?.archived ?: false,
                 blocked = blockedSet.contains(canonical),
+                muted = flag?.muted ?: false,
                 messageCount = row.messageCount,
             )
         }.distinctBy { it.threadId }.toMutableList()
@@ -657,6 +658,9 @@ class SmsRepository(
             refresh()
         }
     }
+
+    suspend fun isMuted(threadId: Long): Boolean =
+        runCatching { threadFlagDao.forThread(threadId)?.muted ?: false }.getOrDefault(false)
 
     suspend fun isBlocked(address: String): Boolean {
         val canonical = PhoneNumbers.canonical(address)
