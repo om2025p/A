@@ -36,13 +36,14 @@ data class BackupPayload(
     val createdAt: Long = 0,
     val settings: BackupSettings = BackupSettings(),
     val favorites: List<Favorite> = emptyList(),
+    val watchLater: List<Favorite> = emptyList(),
     val blockStats: BackupStats = BackupStats(),
     val sites: List<Site> = emptyList(),
     val activeSiteId: String = "",
 )
 
 object BackupCodec {
-    const val SCHEMA = 2
+    const val SCHEMA = 3
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -62,6 +63,7 @@ object BackupCodec {
     fun snapshot(
         prefs: Prefs,
         favorites: List<Favorite>,
+        watchLater: List<Favorite> = emptyList(),
         stats: BackupStats,
         appVersion: String,
         now: Long,
@@ -72,6 +74,7 @@ object BackupCodec {
         createdAt = now,
         settings = settingsOf(prefs),
         favorites = favorites,
+        watchLater = watchLater,
         blockStats = stats,
         sites = sites,
         activeSiteId = activeSiteId,

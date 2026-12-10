@@ -33,11 +33,16 @@ class BackupCodecTest {
         Favorite(FavoriteKind.Video, "https://kir2kos.net/v/2", "https://cdn.test/2.jpg", thumb = "t", addedAt = 2000),
     )
 
+    private val watchLater = listOf(
+        Favorite(FavoriteKind.Video, "https://kir2kos.net/v/9", "https://cdn.test/9.jpg", addedAt = 3000),
+    )
+
     @Test
     fun roundTripKeepsSettingsFavoritesAndStats() {
         val payload = BackupCodec.snapshot(
             prefs = prefs,
             favorites = favorites,
+            watchLater = watchLater,
             stats = BackupStats(ads = 12, trackers = 3, popups = 1),
             appVersion = "1.5.0",
             now = 42L,
@@ -50,6 +55,7 @@ class BackupCodecTest {
         assertEquals(42L, restored.createdAt)
         assertEquals("1.5.0", restored.appVersion)
         assertEquals(favorites, restored.favorites)
+        assertEquals(watchLater, restored.watchLater)
         assertEquals(BackupStats(12, 3, 1), restored.blockStats)
         assertEquals(prefs.adblockEnabled, BackupCodec.toPrefs(restored.settings).adblockEnabled)
         assertEquals(prefs.thumbWidth, BackupCodec.toPrefs(restored.settings).thumbWidth)

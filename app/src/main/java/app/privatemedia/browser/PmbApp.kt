@@ -8,6 +8,7 @@ import app.privatemedia.browser.core.Net
 import app.privatemedia.browser.core.PageMemory
 import app.privatemedia.browser.core.ScrollStore
 import app.privatemedia.browser.core.Sites
+import app.privatemedia.browser.core.WatchLater
 import app.privatemedia.browser.core.Settings
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -27,6 +28,7 @@ class PmbApp : Application(), SingletonImageLoader.Factory {
         AdBlockEngine.init(this)
         BlockStats.init(this)
         Favorites.init(this)
+        WatchLater.init(this)
         PageMemory.init(this)
         Sites.init(this)
         PageMemory.migrateLegacy(Sites.activeId)

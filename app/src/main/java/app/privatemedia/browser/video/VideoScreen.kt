@@ -70,6 +70,7 @@ import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
+import app.privatemedia.browser.core.WatchLater
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.core.PageMemory
 import java.util.Locale
@@ -77,6 +78,7 @@ import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.gallery.WordPressApi
 import app.privatemedia.browser.ui.PageJumpChip
 import app.privatemedia.browser.ui.StarButton
+import app.privatemedia.browser.ui.WatchLaterButton
 import app.privatemedia.browser.ui.copyLink
 import app.privatemedia.browser.ui.shareLink
 import app.privatemedia.browser.web.findActivity
@@ -261,7 +263,9 @@ fun VideoScreen(prefs: Prefs) {
                 VideoCell(
                     video = video,
                     starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
+                    saved = WatchLater.isSaved(FavoriteKind.Video, video.url),
                     onToggleStar = { Favorites.toggle(video.toFavorite()) },
+                    onToggleSaved = { WatchLater.toggle(video.toFavorite()) },
                     onClick = { playing = video },
                     onLongClick = { menuFor = video },
                 )
@@ -311,6 +315,7 @@ fun VideoScreen(prefs: Prefs) {
             MediaActionsDialog(
                 title = video.title.ifBlank { "ویدیو" },
                 starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
+                savedForLater = WatchLater.isSaved(FavoriteKind.Video, video.url),
                 onCopyLink = { copyLink(ctx, video.url) },
                 onCopyDirect = {
                     scope.launch {
@@ -326,6 +331,7 @@ fun VideoScreen(prefs: Prefs) {
                 },
                 onShare = { shareLink(ctx, video.url) },
                 onToggleStar = { Favorites.toggle(video.toFavorite()) },
+                onToggleSaved = { WatchLater.toggle(video.toFavorite()) },
                 onDismiss = { menuFor = null },
             )
         }
@@ -345,7 +351,9 @@ private fun VideoCard.toFavorite() = Favorite(
 private fun VideoCell(
     video: VideoCard,
     starred: Boolean,
+    saved: Boolean,
     onToggleStar: () -> Unit,
+    onToggleSaved: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -401,6 +409,18 @@ private fun VideoCell(
                         starred = starred,
                         onClick = onToggleStar,
                         tint = if (starred) Color(0xFFFFC107) else Color.White,
+                    )
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(4.dp)
+                        .background(Color(0x99000000), CircleShape)
+                ) {
+                    WatchLaterButton(
+                        saved = saved,
+                        onClick = onToggleSaved,
+                        tint = if (saved) Color(0xFF4FC3F7) else Color.White,
                     )
                 }
             }
@@ -524,6 +544,12 @@ fun PlayerScreen(video: VideoCard, autoplay: Boolean, onClose: () -> Unit) {
                     starred = starred,
                     onClick = { Favorites.toggle(video.toFavorite()) },
                     tint = if (starred) Color(0xFFFFC107) else Color.White,
+                )
+                val savedLater = WatchLater.isSaved(FavoriteKind.Video, video.url)
+                WatchLaterButton(
+                    saved = savedLater,
+                    onClick = { WatchLater.toggle(video.toFavorite()) },
+                    tint = if (savedLater) Color(0xFF4FC3F7) else Color.White,
                 )
                 meta?.downloadUrl?.let { url ->
                     IconButton(onClick = {

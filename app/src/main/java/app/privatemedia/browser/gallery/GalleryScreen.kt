@@ -64,10 +64,12 @@ import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.PageMemory
 import app.privatemedia.browser.core.Sites
+import app.privatemedia.browser.core.WatchLater
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.ui.PageJumpChip
 import app.privatemedia.browser.ui.StarButton
+import app.privatemedia.browser.ui.WatchLaterButton
 import app.privatemedia.browser.ui.copyLink
 import app.privatemedia.browser.ui.shareLink
 import coil3.compose.AsyncImage
@@ -252,7 +254,9 @@ fun GalleryScreen(prefs: Prefs) {
                     item = item,
                     width = prefs.thumbWidth,
                     starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
+                    saved = WatchLater.isSaved(FavoriteKind.Photo, item.pageUrl()),
                     onToggleStar = { Favorites.toggle(item.toFavorite()) },
+                    onToggleSaved = { WatchLater.toggle(item.toFavorite()) },
                     onClick = { openIndex = index },
                     onLongClick = { menuFor = item },
                 )
@@ -320,10 +324,12 @@ fun GalleryScreen(prefs: Prefs) {
             MediaActionsDialog(
                 title = "تصویر",
                 starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
+                savedForLater = WatchLater.isSaved(FavoriteKind.Photo, item.pageUrl()),
                 onCopyLink = { copyLink(ctx, item.pageUrl()) },
                 onCopyDirect = { copyLink(ctx, item.url, "لینک فایل تصویر کپی شد") },
                 onShare = { shareLink(ctx, item.pageUrl()) },
                 onToggleStar = { Favorites.toggle(item.toFavorite()) },
+                onToggleSaved = { WatchLater.toggle(item.toFavorite()) },
                 onDismiss = { menuFor = null },
             )
         }
@@ -346,7 +352,9 @@ private fun PhotoCell(
     item: PhotoItem,
     width: Int,
     starred: Boolean,
+    saved: Boolean,
     onToggleStar: () -> Unit,
+    onToggleSaved: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -381,6 +389,14 @@ private fun PhotoCell(
                     )
                 }
             }
+            WatchLaterButton(
+                saved = saved,
+                onClick = onToggleSaved,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .size(28.dp),
+                tint = if (saved) Color(0xFF4FC3F7) else Color.White,
+            )
         }
     }
 }
@@ -443,6 +459,12 @@ internal fun PhotoPager(items: List<PhotoItem>, startIndex: Int, prefs: Prefs, o
                         starred = starred,
                         onClick = { Favorites.toggle(current.toFavorite()) },
                         tint = if (starred) Color(0xFFFFC107) else Color.White,
+                    )
+                    val saved = WatchLater.isSaved(FavoriteKind.Photo, current.pageUrl())
+                    WatchLaterButton(
+                        saved = saved,
+                        onClick = { WatchLater.toggle(current.toFavorite()) },
+                        tint = if (saved) Color(0xFF4FC3F7) else Color.White,
                     )
                 }
                 IconButton(onClick = { current?.let { shareLink(ctx, it.pageUrl()) } }) {

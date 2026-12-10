@@ -90,6 +90,17 @@ object Jalali {
         return if (relative != null) "$relative — $absolute" else absolute
     }
 
+    /** "۱۴:۰۵" for a saved item, in the device time zone. */
+    fun timeLabel(millis: Long, tz: TimeZone = TimeZone.getDefault()): String {
+        val c = calendar(millis, tz)
+        val hh = c.get(Calendar.HOUR_OF_DAY).toString().padStart(2, '0')
+        val mm = c.get(Calendar.MINUTE).toString().padStart(2, '0')
+        return toPersianDigits("$hh:$mm")
+    }
+
+    fun hourOf(millis: Long, tz: TimeZone = TimeZone.getDefault()): Int =
+        calendar(millis, tz).get(Calendar.HOUR_OF_DAY)
+
     fun toPersianDigits(value: String): String = buildString {
         value.forEach { ch ->
             append(if (ch in '0'..'9') '۰' + (ch - '0') else ch)

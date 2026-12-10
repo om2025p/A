@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayCircle
@@ -58,7 +59,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Home("خانه", Icons.Default.Home),
     Gallery("گالری", Icons.Default.PhotoLibrary),
     Video("ویدیو", Icons.Default.PlayCircle),
-    Favorites("ستاره‌ها", Icons.Default.Star),
+    Favorites("ذخیره‌ها", Icons.Default.Bookmark),
     Downloads("دانلودها", Icons.Default.Download),
     Settings("تنظیمات", Icons.Default.Settings),
 }

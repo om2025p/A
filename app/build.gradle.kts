@@ -13,8 +13,8 @@ android {
         applicationId = "app.privatemedia.browser"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.10.0"
+        versionCode = 13
+        versionName = "1.11.0"
         resourceConfigurations += listOf("fa", "en")
     }
 

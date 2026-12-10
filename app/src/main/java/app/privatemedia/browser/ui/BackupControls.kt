@@ -30,6 +30,7 @@ import app.privatemedia.browser.core.Jalali
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.Settings
 import app.privatemedia.browser.core.Sites
+import app.privatemedia.browser.core.WatchLater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,6 +59,7 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
             val payload = BackupCodec.snapshot(
                 prefs = prefs,
                 favorites = Favorites.items,
+                watchLater = WatchLater.items,
                 stats = BackupStats(
                     ads = BlockStats.ads.value,
                     trackers = BlockStats.trackers.value,
@@ -80,7 +82,8 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
             }.isSuccess
             busy = false
             message = if (written) {
-                "پشتیبان ساخته شد: ${Jalali.toPersianDigits(payload.favorites.size.toString())} ستاره، تنظیمات و آمار."
+                "پشتیبان ساخته شد: ${Jalali.toPersianDigits(payload.favorites.size.toString())} ستاره، " +
+                    "${Jalali.toPersianDigits(payload.watchLater.size.toString())} دیدن در آینده، تنظیمات و آمار."
             } else {
                 "نوشتن فایل ناموفق بود."
             }
@@ -114,7 +117,7 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "پشتیبان شامل تنظیمات، ستاره‌ها و آمار مسدودسازی است. کش و فایل‌های دانلودشده در آن نیستند.",
+            "پشتیبان شامل تنظیمات، ستاره‌ها، دیدن در آینده و آمار مسدودسازی است. کش و فایل‌های دانلودشده در آن نیستند.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -145,7 +148,8 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
             title = { Text("بازیابی پشتیبان") },
             text = {
                 Text(
-                    "تنظیمات، ${Jalali.toPersianDigits(payload.favorites.size.toString())} ستاره" +
+                    "تنظیمات، ${Jalali.toPersianDigits(payload.favorites.size.toString())} ستاره، " +
+                        "${Jalali.toPersianDigits(payload.watchLater.size.toString())} دیدن در آینده" +
                         (if (payload.sites.isNotEmpty()) "، ${Jalali.toPersianDigits(payload.sites.size.toString())} سایت" else "") +
                         " و آمار مسدودسازی جایگزین مقادیر فعلی می‌شوند. ادامه می‌دهید؟",
                 )
@@ -158,6 +162,7 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
                             busy = true
                             Settings.replaceAll(BackupCodec.toPrefs(payload.settings))
                             Favorites.replaceAll(payload.favorites)
+                            WatchLater.replaceAll(payload.watchLater)
                             if (payload.sites.isNotEmpty()) {
                                 Sites.replaceAll(payload.sites, payload.activeSiteId)
                             }

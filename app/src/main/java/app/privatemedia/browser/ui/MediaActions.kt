@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
@@ -53,6 +55,8 @@ fun MediaActionsDialog(
     onCopyDirect: (() -> Unit)? = null,
     onShare: () -> Unit,
     onToggleStar: () -> Unit,
+    savedForLater: Boolean = false,
+    onToggleSaved: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -69,6 +73,12 @@ fun MediaActionsDialog(
                     if (starred) Icons.Default.Delete else Icons.Default.Star,
                     if (starred) "حذف از ستاره‌ها" else "افزودن به ستاره‌ها",
                 ) { onToggleStar(); onDismiss() }
+                if (onToggleSaved != null) {
+                    ActionRow(
+                        if (savedForLater) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        if (savedForLater) "حذف از دیدن در آینده" else "افزودن به دیدن در آینده",
+                    ) { onToggleSaved(); onDismiss() }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } },
