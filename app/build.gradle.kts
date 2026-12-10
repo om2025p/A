@@ -20,8 +20,8 @@ android {
         applicationId = "ir.imana.messenger"
         minSdk = 29
         targetSdk = 35
-        versionCode = 33
-        versionName = "2.7.0"
+        versionCode = 34
+        versionName = "2.7.1"
         vectorDrawables { useSupportLibrary = true }
         resourceConfigurations += listOf("fa")
     }
@@ -57,7 +57,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }

@@ -881,7 +881,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
 
             SettingCard(title = "درباره") {
                 Text(
-                    "پیام‌رسان ایمانا — نسخه ۱.۰.۰",
+                    "پیام‌رسان ایمانا — نسخه " +
+                        PhoneNumbers.toPersianDigits(ir.imana.messenger.BuildConfig.VERSION_NAME) +
+                        " (" + PhoneNumbers.toPersianDigits(ir.imana.messenger.BuildConfig.VERSION_CODE.toString()) + ")",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
