@@ -104,3 +104,26 @@ data class ThreadSummary(
     val messageCount: Int,
     val unreadCount: Int,
 )
+
+@Entity(tableName = "tab_group")
+data class TabGroup(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val position: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "tab_member",
+    primaryKeys = ["tabId", "address"],
+    indices = [Index("address")],
+)
+data class TabMember(
+    val tabId: Long,
+    val address: String,
+)
+
+data class TabCount(
+    val tabId: Long,
+    val total: Int,
+)

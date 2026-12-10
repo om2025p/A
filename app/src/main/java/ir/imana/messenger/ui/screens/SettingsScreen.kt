@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -178,6 +179,38 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tabs: StateFlow<List<ir.imana.messenger.data.db.TabGroup>> =
+        locator.db.tabDao().flowGroups()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tabCounts: StateFlow<Map<Long, Int>> =
+        locator.db.tabDao().flowCounts()
+            .map { list -> list.associate { it.tabId to it.total } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun createTab(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val dao = locator.db.tabDao()
+            dao.insertGroup(
+                ir.imana.messenger.data.db.TabGroup(name = name.trim(), position = dao.maxPosition() + 1)
+            )
+        }
+    }
+
+    fun renameTab(id: Long, name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { locator.db.tabDao().rename(id, name.trim()) }
+    }
+
+    fun deleteTab(id: Long) {
+        viewModelScope.launch {
+            val dao = locator.db.tabDao()
+            dao.clearMembers(id)
+            dao.deleteGroup(id)
+        }
+    }
 
     val addressCounts: StateFlow<List<ir.imana.messenger.data.db.AddressCount>> =
         locator.db.messageDao().countsByAddress()
@@ -874,6 +907,8 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                     )
                 }
             }
+
+            TabsSettingsCard(vm)
 
             SpamFilterCard(vm)
 

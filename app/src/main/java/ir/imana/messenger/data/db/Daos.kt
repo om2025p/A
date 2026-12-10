@@ -265,3 +265,37 @@ interface ContactNameDao {
     @Query("DELETE FROM contact_name")
     suspend fun clear()
 }
+
+@Dao
+interface TabDao {
+
+    @Query("SELECT * FROM tab_group ORDER BY position ASC, id ASC")
+    fun flowGroups(): Flow<List<TabGroup>>
+
+    @Query("SELECT * FROM tab_member")
+    fun flowMembers(): Flow<List<TabMember>>
+
+    @Query("SELECT tabId, COUNT(*) AS total FROM tab_member GROUP BY tabId")
+    fun flowCounts(): Flow<List<TabCount>>
+
+    @Insert
+    suspend fun insertGroup(group: TabGroup): Long
+
+    @Query("UPDATE tab_group SET name = :name WHERE id = :id")
+    suspend fun rename(id: Long, name: String)
+
+    @Query("DELETE FROM tab_group WHERE id = :id")
+    suspend fun deleteGroup(id: Long)
+
+    @Query("DELETE FROM tab_member WHERE tabId = :tabId")
+    suspend fun clearMembers(tabId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMember(member: TabMember)
+
+    @Query("DELETE FROM tab_member WHERE tabId = :tabId AND address = :address")
+    suspend fun removeMember(tabId: Long, address: String)
+
+    @Query("SELECT IFNULL(MAX(position), -1) FROM tab_group")
+    suspend fun maxPosition(): Int
+}

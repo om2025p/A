@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Unarchive
@@ -112,22 +113,93 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     private val locator = ServiceLocator.get(app)
     private val flagDao = locator.db.threadFlagDao()
     private val blockedDao = locator.db.blockedDao()
+    private val tabDao = locator.db.tabDao()
 
     val query = MutableStateFlow("")
     val showArchived = MutableStateFlow(false)
+
+    val tabs: StateFlow<List<ir.imana.messenger.data.db.TabGroup>> = tabDao.flowGroups()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tabCounts: StateFlow<Map<Long, Int>> = tabDao.flowCounts()
+        .map { list -> list.associate { it.tabId to it.total } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val selectedTab = MutableStateFlow<Long?>(null)
+
+    val tabMembers: StateFlow<Map<Long, Set<String>>> = tabDao.flowMembers()
+        .map { list -> list.groupBy({ it.tabId }, { it.address }).mapValues { it.value.toSet() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val tabFilter = combine(selectedTab, tabMembers) { id, members -> id to members }
+
+    val pickable: StateFlow<List<Conversation>> = locator.smsRepo.conversationsFlow()
+        .map { list -> list.filter { !it.blocked } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun selectTab(id: Long?) {
+        selectedTab.value = id
+    }
+
+    fun createTab(name: String, withAddress: String? = null) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val id = tabDao.insertGroup(
+                ir.imana.messenger.data.db.TabGroup(name = name.trim(), position = tabDao.maxPosition() + 1)
+            )
+            if (withAddress != null) {
+                tabDao.addMember(ir.imana.messenger.data.db.TabMember(id, PhoneNumbers.canonical(withAddress)))
+            }
+            selectedTab.value = id
+        }
+    }
+
+    fun renameTab(id: Long, name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch { tabDao.rename(id, name.trim()) }
+    }
+
+    fun deleteTab(id: Long) {
+        viewModelScope.launch {
+            tabDao.clearMembers(id)
+            tabDao.deleteGroup(id)
+            if (selectedTab.value == id) selectedTab.value = null
+        }
+    }
+
+    fun toggleMember(tabId: Long, address: String) {
+        val canonical = PhoneNumbers.canonical(address)
+        viewModelScope.launch {
+            val current = tabMembers.value[tabId].orEmpty()
+            if (current.contains(canonical)) {
+                tabDao.removeMember(tabId, canonical)
+            } else {
+                tabDao.addMember(ir.imana.messenger.data.db.TabMember(tabId, canonical))
+            }
+        }
+    }
+
+    fun isMember(tabId: Long, address: String): Boolean =
+        tabMembers.value[tabId].orEmpty().contains(PhoneNumbers.canonical(address))
 
     val conversations: StateFlow<List<Conversation>> = combine(
         locator.smsRepo.conversationsFlow(),
         locator.settings.allDrafts(),
         query,
         showArchived,
-    ) { raw, drafts, q, archived ->
+        tabFilter,
+    ) { raw, drafts, q, archived, filter ->
         val list = raw.map { c ->
             val draft = drafts[PhoneNumbers.canonical(c.address)]
             if (draft.isNullOrBlank()) c else c.copy(draft = draft)
         }
         val normalized = q.trim()
+        val tabId = filter.first
+        val members = filter.second
         list.filter { it.archived == archived && !it.blocked }
+            .filter { c ->
+                tabId == null || members[tabId].orEmpty().contains(PhoneNumbers.canonical(c.address))
+            }
             .filter { c ->
                 normalized.isEmpty() ||
                     c.title.contains(normalized, ignoreCase = true) ||
@@ -272,6 +344,15 @@ fun ConversationsScreen(
     }
     val expandedNodes by vm.expandedNodes.collectAsState()
     var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
+    val tabs by vm.tabs.collectAsState()
+    val tabCounts by vm.tabCounts.collectAsState()
+    val selectedTab by vm.selectedTab.collectAsState()
+    val pickable by vm.pickable.collectAsState()
+    val tabMembers by vm.tabMembers.collectAsState()
+    var newTabOpen by remember { mutableStateOf(false) }
+    var addMembersOpen by remember { mutableStateOf(false) }
+    var assignTo by remember { mutableStateOf<Conversation?>(null) }
+    val activeTab = tabs.firstOrNull { it.id == selectedTab }
 
     val today = remember { PersianDate.today() }
     val yesterday = remember { PersianDate.yesterday() }
@@ -328,6 +409,7 @@ fun ConversationsScreen(
 
     Scaffold(
         topBar = {
+            Column {
             if (searchOpen) {
                 TextField(
                     value = query,
@@ -397,12 +479,27 @@ fun ConversationsScreen(
                     },
                 )
             }
+                if (!archived) {
+                    TabChipsRow(
+                        tabs = tabs,
+                        counts = tabCounts,
+                        selected = selectedTab,
+                        onSelect = { vm.selectTab(it) },
+                        onCreate = { newTabOpen = true },
+                    )
+                }
+            }
         },
         floatingActionButton = {
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (activeTab != null) {
+                    SmallFloatingActionButton(onClick = { addMembersOpen = true }) {
+                        Icon(Icons.Filled.PersonAdd, contentDescription = "افزودن مخاطب")
+                    }
+                }
                 AnimatedVisibility(visible = listState.firstVisibleItemIndex > 3) {
                     SmallFloatingActionButton(
                         onClick = { topScope.launch { listState.animateScrollToItem(0) } },
@@ -425,17 +522,48 @@ fun ConversationsScreen(
                     .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        if (archived) "آرشیو خالی است" else "هنوز گفتگویی نیست",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        "برای شروع، «پیام جدید» را بزنید",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (activeTab != null && query.isBlank()) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 28.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.PersonAdd,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp),
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        Text(
+                            "تب «" + activeTab.name + "» خالی است",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            "مخاطب‌هایی که می‌خواهی همیشه دم دست باشند را اینجا اضافه کن.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Button(onClick = { addMembersOpen = true }) {
+                            Icon(Icons.Filled.PersonAdd, contentDescription = null)
+                            Spacer(Modifier.size(6.dp))
+                            Text("افزودن مخاطب")
+                        }
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (archived) "آرشیو خالی است" else "هنوز گفتگویی نیست",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            "برای شروع، «پیام جدید» را بزنید",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         } else {
@@ -579,6 +707,7 @@ fun ConversationsScreen(
                                     onPin = { vm.togglePin(conversation) },
                                     onArchive = { vm.toggleArchive(conversation) },
                                     onMute = { vm.toggleMute(conversation) },
+                                    onAssignTab = { assignTo = conversation },
                                     onBlock = {
                                         pendingAction = ConfirmAction(
                                             title = "مسدودسازی شماره",
@@ -613,6 +742,38 @@ fun ConversationsScreen(
                 action.action()
             },
             onDismiss = { pendingAction = null },
+        )
+    }
+
+    if (newTabOpen) {
+        NewTabDialog(
+            onDismiss = { newTabOpen = false },
+            onCreate = { name ->
+                vm.createTab(name)
+                newTabOpen = false
+            },
+        )
+    }
+    if (addMembersOpen && activeTab != null) {
+        AddMembersDialog(
+            tabName = activeTab.name,
+            conversations = pickable,
+            members = tabMembers[activeTab.id].orEmpty(),
+            onToggle = { vm.toggleMember(activeTab.id, it) },
+            onDismiss = { addMembersOpen = false },
+        )
+    }
+    assignTo?.let { conversation ->
+        AssignTabsDialog(
+            title = conversation.title,
+            tabs = tabs,
+            isMember = { tabId -> vm.isMember(tabId, conversation.address) },
+            onToggle = { tabId -> vm.toggleMember(tabId, conversation.address) },
+            onCreateTab = {
+                assignTo = null
+                newTabOpen = true
+            },
+            onDismiss = { assignTo = null },
         )
     }
 }
@@ -664,6 +825,7 @@ private fun ConversationRow(
     onPin: () -> Unit,
     onArchive: () -> Unit,
     onMute: () -> Unit,
+    onAssignTab: () -> Unit,
     onBlock: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -782,6 +944,14 @@ private fun ConversationRow(
                 onClick = {
                     menu = false
                     onArchive()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("افزودن به تب…") },
+                leadingIcon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    onAssignTab()
                 },
             )
             DropdownMenuItem(
