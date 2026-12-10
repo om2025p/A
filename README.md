@@ -182,3 +182,4 @@ PMB_STORE_PASS=... PMB_KEY_ALIAS=pmb PMB_KEY_PASS=... \
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — معماری فنی
 - [`docs/TEST-REPORT.md`](docs/TEST-REPORT.md) — گزارش تست
 - [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) — محدودیت‌های شناخته‌شده
+- [`docs/backlog/`](docs/backlog/README.md) — درخواست‌های بررسی‌شده و پیاده‌سازی‌نشده (BL-001 تا BL-003)
