@@ -4,10 +4,12 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +64,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import app.privatemedia.browser.R
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
@@ -68,6 +72,7 @@ import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.core.PageMemory
+import java.util.Locale
 import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.gallery.WordPressApi
 import app.privatemedia.browser.ui.PageJumpChip
@@ -419,6 +424,8 @@ fun PlayerScreen(video: VideoCard, autoplay: Boolean, onClose: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var stream by remember { mutableStateOf<String?>(null) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var zoomController by remember { mutableStateOf<PlayerZoom?>(null) }
 
     LaunchedEffect(video.url) {
         loading = true
@@ -475,14 +482,18 @@ fun PlayerScreen(video: VideoCard, autoplay: Boolean, onClose: () -> Unit) {
         ) {
             AndroidView(
                 factory = { context ->
-                    val view = PlayerView(context)
+                    val view = LayoutInflater.from(context)
+                        .inflate(R.layout.view_player, null, false) as PlayerView
                     view.player = player
-                    view.useController = true
                     view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                     view.layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
+                    PlayerZoom(view) { zoom = it }.also {
+                        it.attach()
+                        zoomController = it
+                    }
                     view
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -547,6 +558,25 @@ fun PlayerScreen(video: VideoCard, autoplay: Boolean, onClose: () -> Unit) {
                             player.prepare()
                         }
                     }) { Text("تلاش مجدد") }
+                }
+            }
+
+            if (zoom > 1.01f) {
+                Surface(
+                    color = Color(0xCC000000),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(10.dp),
+                ) {
+                    Text(
+                        text = "×" + String.format(Locale.US, "%.1f", zoom),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier
+                            .clickable { zoomController?.reset() }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                 }
             }
 

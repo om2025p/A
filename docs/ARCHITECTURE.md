@@ -134,6 +134,14 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - `retry()` اگر شبکه خالی باشد همان صفحه را دوباره می‌گیرد و اگر بخشی از آیتم‌ها بارگذاری شده باشد صفحهٔ بعد را.
 - نوشتن در `PageMemory` فقط از مسیر موفق (`remember()` بعد از fetch) انجام می‌شود.
 
+## ۵٫۱۰. زوم پخش‌کننده
+
+- `res/layout/view_player.xml` یک `PlayerView` با `surface_type="texture_view"` می‌سازد؛ بدون آن `scaleX/scaleY` روی `SurfaceView` اثر نمی‌کند.
+- `video/PlayerZoom.kt` سه ورودی را مدیریت می‌کند: `ScaleGestureDetector` برای زوم، جابه‌جایی مرکز دو انگشت برای pan، و `GestureDetector.onDoubleTap` برای جابه‌جایی ۱ ↔ ۲٫۵.
+- `OnTouchListener` همیشه `false` برمی‌گرداند تا `PlayerView` تک‌ضربه و کنترل‌هایش را از دست ندهد.
+- جابه‌جایی با `limit = size * (scale - 1) / 2` محدود می‌شود تا تصویر از کادر بیرون نرود.
+- حالت زوم در `PlayerScreen` به‌صورت `mutableFloatStateOf` نگه داشته می‌شود و نشانگر × روی همان مقدار تکیه دارد.
+
 ## ۶. حافظه
 
 | منبع | سقف |
