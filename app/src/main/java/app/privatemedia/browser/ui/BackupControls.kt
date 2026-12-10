@@ -29,6 +29,7 @@ import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Jalali
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.Settings
+import app.privatemedia.browser.core.Sites
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +65,8 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
                 ),
                 appVersion = appVersion(),
                 now = System.currentTimeMillis(),
+                sites = Sites.items,
+                activeSiteId = Sites.activeId,
             )
             val written = runCatching {
                 val text = BackupCodec.encode(payload)
@@ -142,8 +145,9 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
             title = { Text("بازیابی پشتیبان") },
             text = {
                 Text(
-                    "تنظیمات، ${Jalali.toPersianDigits(payload.favorites.size.toString())} ستاره و آمار مسدودسازی " +
-                        "جایگزین مقادیر فعلی می‌شوند. ادامه می‌دهید؟",
+                    "تنظیمات، ${Jalali.toPersianDigits(payload.favorites.size.toString())} ستاره" +
+                        (if (payload.sites.isNotEmpty()) "، ${Jalali.toPersianDigits(payload.sites.size.toString())} سایت" else "") +
+                        " و آمار مسدودسازی جایگزین مقادیر فعلی می‌شوند. ادامه می‌دهید؟",
                 )
             },
             confirmButton = {
@@ -154,6 +158,9 @@ fun BackupControls(prefs: Prefs, modifier: Modifier = Modifier) {
                             busy = true
                             Settings.replaceAll(BackupCodec.toPrefs(payload.settings))
                             Favorites.replaceAll(payload.favorites)
+                            if (payload.sites.isNotEmpty()) {
+                                Sites.replaceAll(payload.sites, payload.activeSiteId)
+                            }
                             BlockStats.setAll(
                                 ads = payload.blockStats.ads,
                                 trackers = payload.blockStats.trackers,

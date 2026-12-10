@@ -109,6 +109,14 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - ایندکس ذخیره‌شده نسبت به شروع صفحهٔ آخر است (`index - (pageNumber - 1) * PAGE_SIZE`)، چون فقط همان صفحه دوباره بارگذاری می‌شود.
 - کش استاتیک کنترلر (`cacheItems`/`cacheVideos`) فقط برای جابه‌جایی تب و چرخش صفحه است و با مرگ پروسه پاک می‌شود؛ `PageMemory` همان شکاف را پر می‌کند.
 
+## ۵٫۷. چند سایت و حافظهٔ اسکرول
+
+- `core/Sites.kt`: فهرست سایت‌ها (`Site(id, name, url)`) در `SharedPreferences` (`pmb_sites`)، سایت فعال، و آخرین نشانی هر سایت (`last_<id>`). `normalizeUrl` نشانی بدون طرح را با `https://` کامل می‌کند و ورودی بی‌host را رد می‌کند.
+- `core/ScrollStore.kt`: نگاشت `url -> y` در `pmb_scroll`، سقف ۲۰۰ نشانی، نوشتن در `saveScrollNow`.
+- `WebState.scrollMemory` با `ScrollStore.all()` پر می‌شود و سقفش ۲۰۰ است؛ بنابراین اسکرول بعد از تعویض سایت و بعد از بستن برنامه باقی می‌ماند.
+- `AppRoot` با `LaunchedEffect(Sites.activeId)` سایت فعال را می‌سنجد؛ اگر میزبان فعلی WebView با سایت فعال فرق داشت، اسکرول فعلی ذخیره و `lastUrl` سایت مقصد (یا نشانی خانه) بارگذاری می‌شود.
+- `WebViewClient.doUpdateVisitedHistory` نشانی دیده‌شده را برای سایتی که میزبانش با آن مطابق است ثبت می‌کند.
+
 ## ۶. حافظه
 
 | منبع | سقف |

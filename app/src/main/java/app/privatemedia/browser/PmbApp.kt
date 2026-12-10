@@ -6,6 +6,8 @@ import app.privatemedia.browser.core.BlockStats
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Net
 import app.privatemedia.browser.core.PageMemory
+import app.privatemedia.browser.core.ScrollStore
+import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.core.Settings
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -26,6 +28,8 @@ class PmbApp : Application(), SingletonImageLoader.Factory {
         BlockStats.init(this)
         Favorites.init(this)
         PageMemory.init(this)
+        Sites.init(this)
+        ScrollStore.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

@@ -67,6 +67,10 @@ fun SettingsScreen(prefs: Prefs, onClearCache: () -> Unit) {
             .padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item { SectionTitle("سایت‌ها") }
+
+        item { SitesSection() }
+
         item { SectionTitle("مسدودسازی") }
 
         item {

@@ -6,6 +6,8 @@ import app.privatemedia.browser.core.BackupStats
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Prefs
+import app.privatemedia.browser.core.Site
+import app.privatemedia.browser.core.Sites
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -74,6 +76,28 @@ class BackupCodecTest {
         val restored = BackupCodec.decode(raw)
         assertTrue(restored != null)
         assertEquals("2.0.0", restored!!.appVersion)
+    }
+
+    @Test
+    fun roundTripKeepsSites() {
+        val sites = listOf(
+            Site(Sites.KIR2KOS_ID, "Kir2Kos", "https://kir2kos.net/"),
+            Site(Sites.LUTICLIP_ID, "LutiClip", "https://luticlip.com/"),
+        )
+        val payload = BackupCodec.snapshot(
+            prefs = prefs,
+            favorites = emptyList(),
+            stats = BackupStats(),
+            appVersion = "1.8.0",
+            now = 1L,
+            sites = sites,
+            activeSiteId = Sites.LUTICLIP_ID,
+        )
+
+        val restored = BackupCodec.decode(BackupCodec.encode(payload))
+
+        assertEquals(sites, restored?.sites)
+        assertEquals(Sites.LUTICLIP_ID, restored?.activeSiteId)
     }
 
     @Test

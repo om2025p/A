@@ -37,10 +37,12 @@ data class BackupPayload(
     val settings: BackupSettings = BackupSettings(),
     val favorites: List<Favorite> = emptyList(),
     val blockStats: BackupStats = BackupStats(),
+    val sites: List<Site> = emptyList(),
+    val activeSiteId: String = "",
 )
 
 object BackupCodec {
-    const val SCHEMA = 1
+    const val SCHEMA = 2
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -63,12 +65,16 @@ object BackupCodec {
         stats: BackupStats,
         appVersion: String,
         now: Long,
+        sites: List<Site> = emptyList(),
+        activeSiteId: String = "",
     ): BackupPayload = BackupPayload(
         appVersion = appVersion,
         createdAt = now,
         settings = settingsOf(prefs),
         favorites = favorites,
         blockStats = stats,
+        sites = sites,
+        activeSiteId = activeSiteId,
     )
 
     fun settingsOf(prefs: Prefs): BackupSettings = BackupSettings(

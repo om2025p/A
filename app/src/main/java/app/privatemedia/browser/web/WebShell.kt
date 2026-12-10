@@ -59,6 +59,8 @@ import app.privatemedia.browser.core.BlockStats
 import app.privatemedia.browser.core.DEFAULT_HOME
 import app.privatemedia.browser.core.Net
 import app.privatemedia.browser.core.Prefs
+import app.privatemedia.browser.core.ScrollStore
+import app.privatemedia.browser.core.Sites
 import java.io.ByteArrayInputStream
 import java.util.LinkedHashMap
 
@@ -68,14 +70,18 @@ class WebState {
     var canForward by mutableStateOf(false)
     var title by mutableStateOf("")
     var error by mutableStateOf<String?>(null)
-    var currentUrl by mutableStateOf(DEFAULT_HOME)
+    var currentUrl by mutableStateOf(Sites.active.url)
     var crashToken by mutableIntStateOf(0)
 
     @Volatile
     var prefs: Prefs = Prefs()
 
     val scrollMemory = object : LinkedHashMap<String, Int>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 40
+        init {
+            putAll(ScrollStore.all())
+        }
+
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 200
     }
 
     fun crash() {
@@ -224,6 +230,7 @@ fun createWebView(context: Context, state: WebState): WebView {
             state.canBack = view.canGoBack()
             state.canForward = view.canGoForward()
             state.currentUrl = url ?: state.currentUrl
+            url?.let { visited -> Sites.siteOf(visited)?.let { site -> Sites.setLastUrl(site.id, visited) } }
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -274,7 +281,7 @@ fun createWebView(context: Context, state: WebState): WebView {
         }
     }
 
-    web.loadUrl(state.prefs.homeUrl)
+    web.loadUrl(Sites.lastUrl(Sites.activeId) ?: Sites.active.url)
     return web
 }
 
@@ -298,6 +305,7 @@ fun saveScrollNow(web: WebView, state: WebState) {
     web.evaluateJavascript(PageScripts.saveScroll()) { value ->
         val y = value?.trim('"')?.toIntOrNull() ?: 0
         state.scrollMemory[url] = y
+        ScrollStore.put(url, y)
     }
 }
 
@@ -339,7 +347,7 @@ fun WebScreen(
                     IconButton(onClick = { webView.reload() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "تازه‌سازی")
                     }
-                    IconButton(onClick = { webView.loadUrl(prefs.homeUrl) }) {
+                    IconButton(onClick = { webView.loadUrl(Sites.active.url) }) {
                         Icon(Icons.Default.Home, contentDescription = "خانه")
                     }
                     Text(

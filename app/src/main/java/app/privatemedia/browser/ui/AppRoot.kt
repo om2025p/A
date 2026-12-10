@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.Settings
+import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.gallery.GalleryScreen
 import app.privatemedia.browser.video.VideoScreen
 import app.privatemedia.browser.web.FullscreenVideo
@@ -73,9 +74,20 @@ fun AppRoot() {
         var tab by rememberSaveable { mutableStateOf(Tab.Home) }
         val tabStates = rememberSaveableStateHolder()
         val webState = remember { WebState() }
+        val activeSiteId = Sites.activeId
+        val activeSite = Sites.active
         val webView = remember(webState.crashToken) { createWebView(ctx, webState) }
 
         LaunchedEffect(prefs) { webState.prefs = prefs }
+
+        // Switching the active site loads that site's last page; its scroll offset is kept
+        // per URL, so going back to the previous site restores where it was.
+        LaunchedEffect(activeSiteId) {
+            if (!Sites.sameHost(webState.currentUrl, activeSite.url)) {
+                saveScrollNow(webView, webState)
+                webView.loadUrl(Sites.lastUrl(activeSiteId) ?: activeSite.url)
+            }
+        }
 
         LaunchedEffect(tab) {
             if (tab == Tab.Home) {
