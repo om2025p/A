@@ -167,6 +167,20 @@ object SearchMatch {
         return true
     }
 
+    /**
+     * Turns a file URL into searchable words: percent-decoding exposes Persian file names,
+     * and separators become spaces so "عکس-سکسی" matches the query "عکس سکسی".
+     */
+    fun humanize(url: String): String {
+        val decoded = runCatching { java.net.URLDecoder.decode(url, "UTF-8") }.getOrDefault(url)
+        return decoded
+            .replace('%', ' ')
+            .replace('/', ' ')
+            .replace('-', ' ')
+            .replace('_', ' ')
+            .replace('+', ' ')
+    }
+
     /** "12:34" or "1:02:03" to seconds; null when the label is not a duration. */
     fun durationSeconds(label: String): Int? {
         val parts = label.trim().split(':')

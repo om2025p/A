@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -68,6 +69,7 @@ import app.privatemedia.browser.R
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
+import app.privatemedia.browser.core.GlobalSearch
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
 import app.privatemedia.browser.core.WatchLater
@@ -118,6 +120,9 @@ class VideoController {
     fun siteId(): String = siteId
 
     private fun startPage(): Int = pageBySite[siteId] ?: PageMemory.videoPage(siteId).coerceAtLeast(1)
+
+    /** One archive page, used by the global search crawl. */
+    suspend fun fetchPage(target: Int): List<VideoCard> = fetch(target)
 
     private suspend fun fetch(target: Int): List<VideoCard> = try {
         if (engine == Sites.KIND_WORDPRESS) {
@@ -223,20 +228,26 @@ fun VideoScreen(prefs: Prefs) {
     var menuFor by remember { mutableStateOf<VideoCard?>(null) }
     var query by remember { mutableStateOf("") }
     val search = remember(query) { SearchParser.parse(query) }
-    val visible = remember(controller.videos, search, Favorites.items, WatchLater.items) {
-        if (search.isEmpty) controller.videos
-        else controller.videos.filter { video ->
-            SearchMatch.matches(
-                query = search,
-                haystack = video.title + " " + video.url + " " + video.quality + " " + video.duration,
-                starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
-                saved = WatchLater.isSaved(FavoriteKind.Video, video.url),
-                hd = video.quality.contains("HD", ignoreCase = true) ||
-                    video.quality.contains("1080") || video.quality.contains("720"),
-                durationSec = SearchMatch.durationSeconds(video.duration),
-            )
-        }
+    val global = remember(Sites.activeId) {
+        GlobalSearch(fetch = { page -> controller.fetchPage(page) }, keyOf = { it.url }, maxPages = 60)
     }
+    val local = remember(controller.videos, search, Favorites.items, WatchLater.items) {
+        if (search.isEmpty) controller.videos
+        else controller.videos.filter { video -> matchesVideo(video, search) }
+    }
+    val visible = remember(local, global.results, search) {
+        if (search.isEmpty) local else (local + global.results).distinctBy { it.url }
+    }
+
+    LaunchedEffect(search) {
+        if (search.isEmpty) {
+            global.cancel()
+            return@LaunchedEffect
+        }
+        delay(350)
+        global.start(this, match = { video -> matchesVideo(video, search) })
+    }
+    DisposableEffect(Unit) { onDispose { global.cancel() } }
 
     LaunchedEffect(Unit) {
         controller.restoreOrLoad()
@@ -296,7 +307,8 @@ fun VideoScreen(prefs: Prefs) {
             if (!search.isEmpty && visible.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        "چیزی با این جستجو پیدا نشد. عبارت دیگر یا پاک‌کردن فیلترها را امتحان کنید.",
+                        if (global.running) "در حال جستجو در آرشیو…"
+                        else "چیزی با این جستجو پیدا نشد. عبارت دیگر یا پاک‌کردن فیلترها را امتحان کنید.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -345,7 +357,14 @@ fun VideoScreen(prefs: Prefs) {
             query = query,
             onQueryChange = { query = it },
             resultCount = visible.size,
-            totalCount = controller.videos.size,
+            scanning = global.running,
+            scannedPages = global.page,
+            scannedItems = global.scanned,
+            complete = global.complete,
+            onStop = { global.cancel() },
+            onMore = {
+                global.start(scope, { video -> matchesVideo(video, search) }, fromPage = global.page + 1)
+            },
             showHd = true,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -382,6 +401,17 @@ fun VideoScreen(prefs: Prefs) {
         }
     }
 }
+
+internal fun matchesVideo(video: VideoCard, search: app.privatemedia.browser.core.SearchQuery): Boolean =
+    SearchMatch.matches(
+        query = search,
+        haystack = video.title + " " + video.url + " " + video.quality + " " + video.duration,
+        starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
+        saved = WatchLater.isSaved(FavoriteKind.Video, video.url),
+        hd = video.quality.contains("HD", ignoreCase = true) ||
+            video.quality.contains("1080") || video.quality.contains("720"),
+        durationSec = SearchMatch.durationSeconds(video.duration),
+    )
 
 private fun VideoCard.toFavorite() = Favorite(
     kind = FavoriteKind.Video,

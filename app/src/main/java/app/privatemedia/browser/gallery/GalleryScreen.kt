@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
+import app.privatemedia.browser.core.GlobalSearch
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.PageMemory
 import app.privatemedia.browser.core.SearchMatch
@@ -119,6 +121,9 @@ class GalleryController {
         // A WordPress archive answers 404 once past the last page.
         if (engine == Sites.KIND_WORDPRESS && e.message?.contains("HTTP 404") == true) emptyList() else throw e
     }
+
+    /** One archive page, used by the global search crawl. */
+    suspend fun fetchPage(target: Int): List<PhotoItem> = fetch(target)
 
     /** Loads the remembered page after a cold start. A network failure keeps that page. */
     suspend fun restoreOrLoad() {
@@ -213,17 +218,26 @@ fun GalleryScreen(prefs: Prefs) {
     var menuFor by remember { mutableStateOf<PhotoItem?>(null) }
     var query by remember { mutableStateOf("") }
     val search = remember(query) { SearchParser.parse(query) }
-    val visible = remember(controller.items, search, Favorites.items, WatchLater.items) {
-        if (search.isEmpty) controller.items
-        else controller.items.filter { item ->
-            SearchMatch.matches(
-                query = search,
-                haystack = item.permalink + " " + item.url + " " + item.timeAgo,
-                starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
-                saved = WatchLater.isSaved(FavoriteKind.Photo, item.pageUrl()),
-            )
-        }
+    val global = remember(Sites.activeId) {
+        GlobalSearch(fetch = { page -> controller.fetchPage(page) }, keyOf = { it.id }, maxPages = 30)
     }
+    val local = remember(controller.items, search, Favorites.items, WatchLater.items) {
+        if (search.isEmpty) controller.items
+        else controller.items.filter { item -> matches(item, search) }
+    }
+    val visible = remember(local, global.results, search) {
+        if (search.isEmpty) local else (local + global.results).distinctBy { it.id }
+    }
+
+    LaunchedEffect(search) {
+        if (search.isEmpty) {
+            global.cancel()
+            return@LaunchedEffect
+        }
+        delay(350)
+        global.start(this, match = { item -> matches(item, search) })
+    }
+    DisposableEffect(Unit) { onDispose { global.cancel() } }
 
     LaunchedEffect(Unit) {
         controller.restoreOrLoad()
@@ -284,7 +298,8 @@ fun GalleryScreen(prefs: Prefs) {
             if (!search.isEmpty && visible.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        "چیزی با این جستجو پیدا نشد. عبارت دیگر یا پاک‌کردن فیلترها را امتحان کنید.",
+                        if (global.running) "در حال جستجو در آرشیو…"
+                        else "چیزی با این جستجو پیدا نشد. عبارت دیگر یا پاک‌کردن فیلترها را امتحان کنید.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -355,7 +370,14 @@ fun GalleryScreen(prefs: Prefs) {
             query = query,
             onQueryChange = { query = it },
             resultCount = visible.size,
-            totalCount = controller.items.size,
+            scanning = global.running,
+            scannedPages = global.page,
+            scannedItems = global.scanned,
+            complete = global.complete,
+            onStop = { global.cancel() },
+            onMore = {
+                global.start(scope, { item -> matches(item, search) }, fromPage = global.page + 1)
+            },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 10.dp, bottom = 14.dp),
@@ -376,6 +398,15 @@ fun GalleryScreen(prefs: Prefs) {
         }
     }
 }
+
+internal fun matches(item: PhotoItem, search: app.privatemedia.browser.core.SearchQuery): Boolean =
+    SearchMatch.matches(
+        query = search,
+        haystack = SearchMatch.humanize(item.permalink) + " " +
+            SearchMatch.humanize(item.url) + " " + item.timeAgo,
+        starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
+        saved = WatchLater.isSaved(FavoriteKind.Photo, item.pageUrl()),
+    )
 
 internal fun PhotoItem.pageUrl(): String = permalink.ifBlank { url }
 

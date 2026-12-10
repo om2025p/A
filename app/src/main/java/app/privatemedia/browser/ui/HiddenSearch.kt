@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -17,11 +19,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,11 +41,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.privatemedia.browser.core.Jalali
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 
 /**
- * A search entry that stays out of the way: a 40dp button while idle, a small result pill
+ * Search entry that stays out of the way: a 40dp button while idle, a small result pill
  * while a query is active, and the full field plus filter chips in a bottom sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,12 +52,19 @@ fun HiddenSearch(
     query: String,
     onQueryChange: (String) -> Unit,
     resultCount: Int,
-    totalCount: Int,
-    modifier: Modifier = Modifier,
+    totalCount: Int? = null,
+    scanning: Boolean = false,
+    scannedPages: Int = 0,
+    scannedItems: Int = 0,
+    complete: Boolean = false,
+    onStop: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null,
     showHd: Boolean = false,
-    placeholder: String = "جستجو در موارد بارگذاری‌شده",
+    placeholder: String = "جستجوی سراسری در آرشیو",
+    modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    val digits = Jalali::toPersianDigits
 
     Box(modifier) {
         if (query.isBlank()) {
@@ -74,25 +83,41 @@ fun HiddenSearch(
                 )
             }
         } else {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xCC000000),
-                modifier = Modifier.clickable { open = true },
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            Column(horizontalAlignment = Alignment.End) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xCC000000),
+                    modifier = Modifier.clickable { open = true },
                 ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                    Text(
-                        "${Jalali.toPersianDigits(resultCount.toString())} از ${Jalali.toPersianDigits(totalCount.toString())}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
-                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "پاک‌کردن جستجو", tint = Color.White, modifier = Modifier.size(16.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Text(
+                            buildString {
+                                append(digits(resultCount.toString()))
+                                append(" نتیجه")
+                                if (scanning) append(" · ص ${digits(scannedPages.toString())}")
+                                else totalCount?.let { append(" از ${digits(it.toString())}") }
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "پاک‌کردن جستجو", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
                     }
+                }
+                if (scanning) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .size(width = 96.dp, height = 3.dp),
+                        color = Color(0xFF4FC3F7),
+                        trackColor = Color(0x55FFFFFF),
+                    )
                 }
             }
         }
@@ -149,9 +174,38 @@ fun HiddenSearch(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "${Jalali.toPersianDigits(resultCount.toString())} نتیجه از ${Jalali.toPersianDigits(totalCount.toString())}",
-                    style = MaterialTheme.typography.labelLarge,
+                    "جستجو کل آرشیو را صفحه‌به‌صفحه می‌خواند، نه فقط چیزهای بارگذاری‌شده.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        buildString {
+                            append(digits(resultCount.toString()))
+                            append(" نتیجه")
+                            when {
+                                scanning -> {
+                                    append(" · صفحهٔ ")
+                                    append(digits(scannedPages.toString()))
+                                    append("، ")
+                                    append(digits(scannedItems.toString()))
+                                    append(" مورد بررسی‌شده")
+                                }
+                                totalCount != null -> append(" از ${digits(totalCount.toString())}")
+                                complete -> append(" · کل آرشیو بررسی شد")
+                                else -> append(" · ادامه بدهید")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (scanning && onStop != null) {
+                        TextButton(onClick = onStop) { Text("توقف") }
+                    } else if (!complete && onMore != null) {
+                        TextButton(onClick = onMore) { Text("ادامه جستجو") }
+                    }
+                }
             }
         }
     }

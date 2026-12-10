@@ -68,6 +68,16 @@ class SearchTest {
     }
 
     @Test
+    fun fileNamesAreDecodedAndSplit() {
+        val url = "https://kir2kos.net/gallery/Organized_Gallery/Batch_185/%D8%B9%DA%A9%D8%B3-%D8%B3%DA%A9%D8%B3%DB%8C%20(2577).jpg"
+        val haystack = SearchMatch.humanize(url)
+
+        assertTrue(haystack.contains("عکس"))
+        assertTrue(match("عکس سکسی", haystack))
+        assertTrue(match("2577", haystack))
+    }
+
+    @Test
     fun persianDigitsInQueryMatchLatinDigits() {
         assertTrue(match("۱۰۸۰", "کیفیت 1080p"))
     }

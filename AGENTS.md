@@ -15,3 +15,11 @@
 - گالری/ویدیو: `visible` مشتق‌شده؛ در حالت جستجو `loadNext` و ثبت `PageMemory` خاموش؛ PageJumpChip پنهان.
 - تست: `SearchTest` ۸ تست (مجموع ۵۶).
 - **نکتهٔ محیط**: کانتینر بین دستورها بازنشانی می‌شود و JDK سیستمی می‌پرد. JDK پایدار در `/workspace/toolchain/jdk-21` (Temurin 21.0.13) نصب شد؛ `JAVA_HOME=/workspace/toolchain/jdk-21`.
+
+## 1.13.0 (vc 15) — جستجوی سراسری
+- `core/GlobalSearch.kt`: `Crawler.run(maxPages, fromPage, fetch, match, onPage)` + `GlobalSearch` (Compose state + Job قابل لغو).
+- سقف‌ها: گالری ۳۰ صفحه (API واقعاً ۱۲۰ مورد در هر صفحه می‌دهد → ۳٬۶۰۰)، ویدیو ۶۰ صفحه × ۲۴ = ۱٬۴۴۰. «ادامه جستجو» با `fromPage = page + 1`.
+- نتایج محلی + نتایج کرال ادغام و dedup می‌شوند (`id` برای عکس، `url` برای ویدیو).
+- `SearchMatch.humanize`: URLDecoder + جداکننده‌ها به فاصله؛ ~۳۵٪ لینک‌های عکس نام فارسی دارند.
+- تست: `CrawlTest` ۴ + humanize ۱ → مجموع ۶۰ (۵ skip).
+- نکته: `GalleryApi.PAGE_SIZE=60` ولی سرور ۱۲۰ مورد می‌دهد؛ سقف را بر اساس صفحه بگذار، نه ثابت.
