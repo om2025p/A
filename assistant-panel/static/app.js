@@ -531,6 +531,14 @@ function buildToolbar(doc) {
       "button",
       {
         class: "tool-btn",
+        onclick: () => window.open(`/e/${encodeURIComponent(doc.id)}`, "_blank", "noopener"),
+      },
+      "خروجی وب"
+    ),
+    h(
+      "button",
+      {
+        class: "tool-btn",
         onclick: () => document.getElementById("notes")?.scrollIntoView({ behavior: "smooth" }),
       },
       "یادداشت"

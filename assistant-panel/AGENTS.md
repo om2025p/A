@@ -66,6 +66,17 @@ chromium --headless=new --disable-gpu --no-sandbox --no-pdf-header-footer \
   http://127.0.0.1:12000/v/memory-comparison
 ```
 
+## Web export
+
+- `panel/export.py` renders standalone reading pages with the panel CSS. Keep
+  block rendering in sync with `renderBlocks` in `static/app.js`.
+- `/e/<id>` is the live web edition; `/e/<id>/download.zip` is a self-contained
+  article bundle; `/e/site.zip` and `tools/export_web.py` build the full site.
+- Export pages must copy local media and keep animated GIF bytes unchanged.
+- Export pages show sources and image provenance, but no AI-written/translated
+  notice at the start or end. Every page ends with the fixed Telegram signature
+  from `panel/export.py`.
+
 ## Docs
 
 `README.md` covers setup and the feature table. `docs/PLAN.md` is the honest

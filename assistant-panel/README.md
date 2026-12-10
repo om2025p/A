@@ -95,6 +95,7 @@ python tools/publish.py --patch brain-structure --file part2.json
 | یادداشت | ✅ | ذخیره در SQLite |
 | تاریخچه نسخه‌ها | ✅ | نسخه‌دار و قابل مشاهده |
 | چاپ / PDF | ✅ | A4، حاشیهٔ سفید، لینک‌های کامل |
+| خروجی وب مستقل | ✅ | `/e/<id>` با همان تم خواندن، منابع و تصاویر/GIF؛ ZIP تک‌مقاله و ZIP همهٔ سایت |
 | وضعیت تولید و ادامه تولید | ✅ | `status=generating` + polling + append |
 | نمایش وضعیت سرویس‌ها | ✅ | بررسی زنده و دلیل غیرفعالی |
 | تولید تصویر با هوش مصنوعی | ⚠️ نیاز به کلید | آداپتور آماده، پیش‌فرض غیرفعال و صریح |
@@ -146,11 +147,33 @@ assistant-panel/
 ├── content/state.json         همهٔ محتوا، نسخه‌ها، مکالمه‌ها و یادداشت‌ها
 ├── tools/publish.py           ابزار انتشار از چت
 ├── tools/export_content.py    به‌روزرسانی snapshot گیت
+├── tools/export_web.py        ساخت سایت استاتیک و ZIP خروجی وب
+├── panel/export.py            رندر مستقل مقاله‌ها با CSS و رسانهٔ پنل
 ├── content/bruce_images.json  فراداده و منبع ۴۲ تصویر مقالهٔ بروس
 ├── tools/source_article_images.py الصاق تصویرهای منبع‌دار به هر پاراگراف
-├── tests/test_api.py          ۲۰ تست API و رسانه
+├── tests/test_api.py          ۲۳ تست API و رسانه
 └── docs/PLAN.md               طرح فنی و امکان‌سنجی
 ```
+
+## خروجی وب
+
+هر مقاله یک نسخهٔ خواندن مستقل دارد:
+
+```bash
+# نسخهٔ زندهٔ تحت وب (تصاویر و GIF از همان مسیر /static پنل)
+open http://127.0.0.1:12000/e/bruce-ppsd-astral-world
+
+# ZIP تک‌مقاله، همراه CSS، فونت و رسانه‌های محلی
+curl -O http://127.0.0.1:12000/e/bruce-ppsd-astral-world/download.zip
+
+# ZIP همهٔ مقاله‌ها
+curl -O http://127.0.0.1:12000/e/site.zip
+
+# ساخت پوشهٔ استاتیک برای هر میزبان وب
+python tools/export_web.py --out exports/site --zip exports/panel-web.zip
+```
+
+خروجی وب فقط منابع و فرادادهٔ تصویر را نشان می‌دهد؛ هیچ اعلان «نوشته‌شده یا ترجمه‌شده با هوش مصنوعی» در ابتدا یا انتهای مقاله نیست. امضای کار در پایان هر صفحه ثابت است.
 
 ## آزمون
 

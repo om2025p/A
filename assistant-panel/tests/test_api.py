@@ -247,6 +247,89 @@ def test_bruce_article_illustrates_every_paragraph():
     assert all(block["image"]["alt"] for block in images)
 
 
+def test_export_page_uses_reading_theme_sources_and_signature():
+    document = sample_document(
+        subtitle="زیرعنوان آزمایشی",
+        blocks=[
+            {"type": "heading", "level": 2, "text": "بخش", "id": "part"},
+            {"type": "paragraph", "text": "متن آزمایشی"},
+            {
+                "type": "image",
+                "caption": "تصویر آزمایشی",
+                "image": {
+                    "kind": "searched",
+                    "title": "تصویر",
+                    "url": "/static/media/ppsd/01-astral-body.jpg",
+                    "thumb_url": "/static/media/ppsd/01-astral-body.jpg",
+                    "site": "Wikimedia Commons",
+                    "author": "نمونه",
+                    "license": "Public domain",
+                    "verified": True,
+                    "compact": True,
+                },
+            },
+        ],
+    )
+    client.post("/api/contents", json=document)
+    response = client.get("/e/doc-1")
+    assert response.status_code == 200
+    assert 'class="article"' in response.text
+    assert "src=\"/static/media/ppsd/01-astral-body.jpg\"" in response.text
+    assert "منابع" in response.text
+    assert "https://t.me/PictureLucidDream1" in response.text
+    assert "رویابین حرفه‌ای" in response.text
+    assert "هوش مصنوعی" not in response.text
+
+
+def test_export_zip_keeps_animated_gif_and_assets():
+    manifest = __import__("json").loads((ROOT / "content" / "bruce_images.json").read_text(encoding="utf-8"))
+    gif = next(item for item in manifest if item["animated"])
+    document = sample_document(
+        blocks=[
+            {
+                "type": "image",
+                "caption": "GIF آزمایشی",
+                "image": {
+                    "kind": "searched",
+                    "title": gif["title"],
+                    "url": gif["file"],
+                    "thumb_url": gif["file"],
+                    "file": gif["file"],
+                    "site": "Wikimedia Commons",
+                    "author": gif["author"],
+                    "license": gif["license"],
+                    "verified": True,
+                    "animated": True,
+                    "compact": True,
+                },
+            }
+        ]
+    )
+    client.post("/api/contents", json=document)
+    response = client.get("/e/doc-1/download.zip")
+    assert response.status_code == 200
+    assert "attachment" in response.headers["content-disposition"]
+    archive = __import__("zipfile").ZipFile(__import__("io").BytesIO(response.content))
+    names = archive.namelist()
+    assert "index.html" in names
+    assert "assets/styles.css" in names
+    gif_name = next(name for name in names if name.endswith(".gif"))
+    source = ROOT / gif["file"].lstrip("/")
+    assert archive.read(gif_name) == source.read_bytes()
+
+
+def test_export_site_zip_contains_index_and_pages():
+    client.post("/api/contents", json=sample_document())
+    response = client.get("/e/site.zip")
+    assert response.status_code == 200
+    archive = __import__("zipfile").ZipFile(__import__("io").BytesIO(response.content))
+    names = archive.namelist()
+    assert "index.html" in names
+    assert "v/doc-1.html" in names
+    assert "assets/styles.css" in names
+    assert "https://t.me/PictureLucidDream1" in archive.read("v/doc-1.html").decode("utf-8")
+
+
 ROOT = Path(__file__).resolve().parent.parent
 
 

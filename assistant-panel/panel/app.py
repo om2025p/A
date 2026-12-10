@@ -6,10 +6,10 @@ from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import snapshot, store
+from . import export, snapshot, store
 from .config import STATIC_DIR, USER_AGENT, WRITE_TOKEN
 from .models import ContentIn, ContentPatch, ImageGenIn, NoteIn, TranslateIn
 from .providers import ProviderUnavailable, books, imagegen, images, translate
@@ -22,7 +22,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 async def no_store_dynamic(request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if path.startswith(("/api/", "/v/", "/c/")) or path == "/":
+    if path.startswith(("/api/", "/v/", "/c/", "/e/")) or path in ("/", "/e", "/exports"):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -242,6 +242,61 @@ def library_page() -> FileResponse:
 @app.get("/c/{conversation_id}")
 def conversation_page(conversation_id: str) -> FileResponse:
     return _page()
+
+
+@app.get("/e", response_class=HTMLResponse)
+@app.get("/e/", response_class=HTMLResponse)
+@app.get("/exports", response_class=HTMLResponse)
+def export_index() -> HTMLResponse:
+    contents = store.list_contents()
+    page = export.render_index_page(
+        contents,
+        panel_assets=True,
+        asset_prefix="/static/",
+        home_url="/",
+        zip_url="/e/site.zip",
+    )
+    return HTMLResponse(page)
+
+
+@app.get("/e/site.zip")
+def export_site_zip() -> Response:
+    data = export.build_site_zip(store.list_contents())
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="panel-web-export.zip"'},
+    )
+
+
+@app.get("/e/{content_id}/download.zip")
+def export_article_zip(content_id: str) -> Response:
+    doc = store.get_content(content_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="محتوا پیدا نشد")
+    data = export.build_article_zip(doc)
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{doc["id"]}.zip"'},
+    )
+
+
+@app.get("/e/{content_id}", response_class=HTMLResponse)
+def export_content_page(content_id: str) -> HTMLResponse:
+    doc = store.get_content(content_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="محتوا پیدا نشد")
+    conversations = {item["id"]: item.get("title", "") for item in store.list_conversations()}
+    page = export.render_article_page(
+        doc,
+        panel_assets=True,
+        home_url="/",
+        all_url="/e/",
+        zip_url=f"/e/{doc['id']}/download.zip",
+        conversation_title=conversations.get(doc.get("conversation_id"), ""),
+    )
+    return HTMLResponse(page)
 
 
 @app.get("/v/{content_id}")
