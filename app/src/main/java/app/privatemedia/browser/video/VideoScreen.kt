@@ -67,6 +67,7 @@ import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
 import app.privatemedia.browser.ui.MediaActionsDialog
+import app.privatemedia.browser.ui.PageJumpChip
 import app.privatemedia.browser.ui.StarButton
 import app.privatemedia.browser.ui.copyLink
 import app.privatemedia.browser.ui.shareLink
@@ -86,6 +87,8 @@ class VideoController {
     var error by mutableStateOf<String?>(null)
     var end by mutableStateOf(cacheEnd)
         private set
+    var pageNumber by mutableStateOf(cachePage.coerceAtLeast(1))
+        private set
 
     private var page = cachePage
 
@@ -94,15 +97,43 @@ class VideoController {
         loading = true
         error = null
         try {
-            val next = VideoApi.page(page + 1, 24)
+            val next = VideoApi.page(page + 1, VideoApi.PAGE_SIZE)
             if (next.isEmpty()) {
                 end = true
             } else {
                 page += 1
+                pageNumber = page
                 videos = (videos + next).distinctBy { it.url }
             }
         } catch (e: Exception) {
             error = "بارگذاری ویدیوها ناموفق بود: ${e.message ?: "خطای شبکه"}"
+        } finally {
+            loading = false
+            cacheVideos = videos
+            cachePage = page
+            cacheEnd = end
+        }
+    }
+
+    /** Replaces the grid with [target] and returns null on success, or a Persian error message. */
+    suspend fun jumpTo(target: Int): String? {
+        if (target < 1) return "شماره صفحه نامعتبر است"
+        if (loading) return "در حال بارگذاری است، کمی بعد دوباره تلاش کنید"
+        loading = true
+        error = null
+        return try {
+            val next = VideoApi.page(target, VideoApi.PAGE_SIZE)
+            if (next.isEmpty()) {
+                "صفحهٔ $target وجود ندارد"
+            } else {
+                videos = next
+                page = target
+                pageNumber = target
+                end = next.size < VideoApi.PAGE_SIZE
+                null
+            }
+        } catch (e: Exception) {
+            "بارگذاری صفحه ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
             cacheVideos = videos
@@ -186,6 +217,17 @@ fun VideoScreen(prefs: Prefs) {
                 }
             }
         }
+
+        PageJumpChip(
+            currentPage = controller.pageNumber,
+            scrolling = gridState.isScrollInProgress,
+            perPage = VideoApi.PAGE_SIZE,
+            onJump = { page -> controller.jumpTo(page) },
+            onJumped = { scope.launch { gridState.scrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp),
+        )
 
         playing?.let { video ->
             PlayerScreen(video = video, autoplay = prefs.autoplay, onClose = { playing = null })

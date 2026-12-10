@@ -56,10 +56,12 @@ object ReelsCache {
 
 object VideoApi {
 
+    const val PAGE_SIZE = 24
+
     private const val BASE = "https://$SITE_HOST"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    suspend fun page(page: Int, size: Int = 24): List<VideoCard> {
+    suspend fun page(page: Int, size: Int = PAGE_SIZE): List<VideoCard> {
         val url = "$BASE/wp-json/k2k/v1/grid-page/latest/all/$size/$page"
         val body = Net.get(url)
         val items = json.decodeFromString<List<VideoCard>>(body)

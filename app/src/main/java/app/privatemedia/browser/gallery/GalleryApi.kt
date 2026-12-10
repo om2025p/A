@@ -19,10 +19,12 @@ data class PhotoItem(
 
 object GalleryApi {
 
+    const val PAGE_SIZE = 60
+
     private const val BASE = "https://$SITE_HOST"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    suspend fun page(page: Int, size: Int = 60, sort: String = "newest"): List<PhotoItem> {
+    suspend fun page(page: Int, size: Int = PAGE_SIZE, sort: String = "newest"): List<PhotoItem> {
         val url = "$BASE/wp-json/k2k/v1/photos?page=$page&pageSize=$size&sort=$sort"
         val body = Net.get(url)
         val items = json.decodeFromString<List<PhotoItem>>(body)

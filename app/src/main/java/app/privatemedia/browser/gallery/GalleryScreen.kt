@@ -64,6 +64,7 @@ import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.ui.MediaActionsDialog
+import app.privatemedia.browser.ui.PageJumpChip
 import app.privatemedia.browser.ui.StarButton
 import app.privatemedia.browser.ui.copyLink
 import app.privatemedia.browser.ui.shareLink
@@ -82,6 +83,8 @@ class GalleryController {
     var error by mutableStateOf<String?>(null)
     var end by mutableStateOf(cacheEnd)
         private set
+    var pageNumber by mutableStateOf(cachePage.coerceAtLeast(1))
+        private set
 
     private var page = cachePage
 
@@ -90,15 +93,43 @@ class GalleryController {
         loading = true
         error = null
         try {
-            val next = GalleryApi.page(page + 1, 60)
+            val next = GalleryApi.page(page + 1, GalleryApi.PAGE_SIZE)
             if (next.isEmpty()) {
                 end = true
             } else {
                 page += 1
+                pageNumber = page
                 items = (items + next).distinctBy { it.id }
             }
         } catch (e: Exception) {
             error = "بارگذاری گالری ناموفق بود: ${e.message ?: "خطای شبکه"}"
+        } finally {
+            loading = false
+            cacheItems = items
+            cachePage = page
+            cacheEnd = end
+        }
+    }
+
+    /** Replaces the grid with [target] and returns null on success, or a Persian error message. */
+    suspend fun jumpTo(target: Int): String? {
+        if (target < 1) return "شماره صفحه نامعتبر است"
+        if (loading) return "در حال بارگذاری است، کمی بعد دوباره تلاش کنید"
+        loading = true
+        error = null
+        return try {
+            val next = GalleryApi.page(target, GalleryApi.PAGE_SIZE)
+            if (next.isEmpty()) {
+                "صفحهٔ $target وجود ندارد"
+            } else {
+                items = next
+                page = target
+                pageNumber = target
+                end = next.size < GalleryApi.PAGE_SIZE
+                null
+            }
+        } catch (e: Exception) {
+            "بارگذاری صفحه ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
             cacheItems = items
@@ -194,6 +225,17 @@ fun GalleryScreen(prefs: Prefs) {
                 }
             }
         }
+
+        PageJumpChip(
+            currentPage = controller.pageNumber,
+            scrolling = gridState.isScrollInProgress,
+            perPage = GalleryApi.PAGE_SIZE,
+            onJump = { page -> controller.jumpTo(page) },
+            onJumped = { scope.launch { gridState.scrollToItem(0) } },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp),
+        )
 
         openIndex?.let { index ->
             if (controller.items.isNotEmpty()) {
