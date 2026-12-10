@@ -70,10 +70,9 @@ fun SpamFilterCard(vm: SettingsViewModel) {
         }
 
         Spacer(Modifier.height(8.dp))
-        Text("کلیدواژه‌های سپر (اگر در پیام باشند، مسدود نمی‌شود)",
-            style = MaterialTheme.typography.labelLarge)
-
         KeywordEditor(
+            title = "کلیدواژه‌های سپر",
+            hint = "اگر در پیام باشند، مسدود نمی‌شود",
             keywords = protected,
             placeholder = "مثلاً بانک، رمز، قبض",
             input = newProtected,
@@ -83,8 +82,9 @@ fun SpamFilterCard(vm: SettingsViewModel) {
         )
 
         Spacer(Modifier.height(12.dp))
-        Text("کلیدواژه‌های تبلیغ (خودت اضافه کن)", style = MaterialTheme.typography.labelLarge)
         KeywordEditor(
+            title = "کلیدواژه‌های تبلیغ",
+            hint = "خودت اضافه کن؛ هر پیام حاوی این‌ها مسدود می‌شود",
             keywords = spamWords,
             placeholder = "مثلاً تخفیف، فروش ویژه",
             input = newSpam,
@@ -117,6 +117,8 @@ fun SpamFilterCard(vm: SettingsViewModel) {
 
 @Composable
 private fun KeywordEditor(
+    title: String,
+    hint: String,
     keywords: List<String>,
     placeholder: String,
     input: String,
@@ -124,7 +126,8 @@ private fun KeywordEditor(
     onAdd: () -> Unit,
     onRemove: (String) -> Unit,
 ) {
-    Column {
+    CollapsibleSection(title = title, count = keywords.size, hint = hint) {
+        Column {
         keywords.forEach { keyword ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -148,6 +151,7 @@ private fun KeywordEditor(
             Spacer(Modifier.width(8.dp))
             Button(onClick = onAdd, enabled = input.isNotBlank()) { Text("افزودن") }
         }
+        }
     }
 }
 
@@ -164,6 +168,7 @@ fun BlockedNumbersCard(vm: SettingsViewModel) {
     var expanded by remember { mutableStateOf<String?>(null) }
     var viewing by remember { mutableStateOf<BlockedNumber?>(null) }
     val current = if (tab == 0) auto else manual
+    var listOpen by remember { mutableStateOf(true) }
 
     SettingCard(title = "زندان مسدودها") {
         TabRow(selectedTabIndex = tab) {
@@ -178,15 +183,24 @@ fun BlockedNumbersCard(vm: SettingsViewModel) {
                 text = { Text("دستی (" + PhoneNumbers.toPersianDigits(manual.size.toString()) + ")") },
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "فهرست",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { listOpen = !listOpen; expanded = null }) {
+                Text(if (listOpen) "جمع شوند" else "باز شوند")
+            }
+        }
 
-        if (current.isEmpty()) {
+        if (listOpen && current.isEmpty()) {
             Text(
                 if (tab == 0) "هیچ شمارهٔ تبلیغاتی مسدود نشده است" else "هیچ شماره‌ای دستی مسدود نشده است",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        } else {
+        } else if (listOpen) {
             Column(Modifier.fillMaxWidth()) {
                 current.take(100).forEach { item ->
                     val open = expanded == item.number
