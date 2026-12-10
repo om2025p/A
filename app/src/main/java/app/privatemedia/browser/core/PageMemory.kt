@@ -13,6 +13,23 @@ object PageMemory {
         sp = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
 
+    /**
+     * 1.8.0 stored one shared page per grid; 1.9.0 moved to per-site keys. Copy the old values
+     * into the active site once so updating the app does not send the user back to page 1.
+     */
+    fun migrateLegacy(activeSite: String) {
+        val editor = sp.edit()
+        var changed = false
+        listOf("gallery_page", "gallery_index", "video_page", "video_index").forEach { legacy ->
+            val target = "${legacy}_$activeSite"
+            if (!sp.contains(target) && sp.contains(legacy)) {
+                editor.putInt(target, sp.getInt(legacy, 0))
+                changed = true
+            }
+        }
+        if (changed) editor.apply()
+    }
+
     fun galleryPage(site: String): Int = sp.getInt("gallery_page_$site", 0)
 
     fun setGalleryPage(site: String, value: Int) = sp.edit().putInt("gallery_page_$site", value).apply()

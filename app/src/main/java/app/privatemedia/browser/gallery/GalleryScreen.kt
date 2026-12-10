@@ -115,11 +115,23 @@ class GalleryController {
         if (engine == Sites.KIND_WORDPRESS && e.message?.contains("HTTP 404") == true) emptyList() else throw e
     }
 
-    /** Loads the remembered page after a cold start; falls back to page 1 on failure. */
+    /** Loads the remembered page after a cold start. A network failure keeps that page. */
     suspend fun restoreOrLoad() {
         if (items.isNotEmpty()) return
-        if (page > 1 && jumpTo(page) == null) return
-        jumpTo(1)?.let { error = it }
+        if (page <= 1) {
+            jumpTo(1)?.let { error = it }
+            return
+        }
+        val message = jumpTo(page)
+        if (message == null) return
+        // Only a page the site no longer has justifies starting over; a network error must not
+        // overwrite the remembered page.
+        if (message.startsWith("صفحهٔ")) jumpTo(1)?.let { error = it } else error = message
+    }
+
+    /** Retries whatever failed: the empty grid reloads its page, a partial grid its next page. */
+    suspend fun retry() {
+        if (items.isEmpty()) restoreOrLoad() else loadNext()
     }
 
     suspend fun loadNext() {
@@ -265,7 +277,7 @@ fun GalleryScreen(prefs: Prefs) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(message, style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = { scope.launch { controller.loadNext() } }) { Text("تلاش مجدد") }
+                        Button(onClick = { scope.launch { controller.retry() } }) { Text("تلاش مجدد") }
                     }
                 }
             }

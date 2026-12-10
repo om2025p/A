@@ -29,6 +29,7 @@ class PmbApp : Application(), SingletonImageLoader.Factory {
         Favorites.init(this)
         PageMemory.init(this)
         Sites.init(this)
+        PageMemory.migrateLegacy(Sites.activeId)
         ScrollStore.init(this)
     }
 
