@@ -102,6 +102,13 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - `ui/BackupControls.kt` از Storage Access Framework استفاده می‌کند (`CreateDocument`/`OpenDocument`)، پس مجوز ذخیره‌سازی لازم نیست؛ نوشتن با `openOutputStream(uri, "wt")` و فالبک `"w"` انجام می‌شود.
 - `Favorites.clear()` و دکمهٔ «پاک‌کردن همهٔ ستاره‌ها» در 1.6.0 حذف شدند؛ حذف فقط مورد‌به‌مورد است.
 
+## ۵٫۶. حافظهٔ صفحه
+
+- `core/PageMemory.kt` شمارهٔ صفحه و ایندکس اسکرول گالری/ویدیو را در `pmb_pages` نگه می‌دارد.
+- `GalleryController.restoreOrLoad()` و `VideoController.restoreOrLoad()` در شروع سرد همان صفحه را با `jumpTo` می‌گیرند و در صورت خطا به صفحهٔ ۱ برمی‌گردند.
+- ایندکس ذخیره‌شده نسبت به شروع صفحهٔ آخر است (`index - (pageNumber - 1) * PAGE_SIZE`)، چون فقط همان صفحه دوباره بارگذاری می‌شود.
+- کش استاتیک کنترلر (`cacheItems`/`cacheVideos`) فقط برای جابه‌جایی تب و چرخش صفحه است و با مرگ پروسه پاک می‌شود؛ `PageMemory` همان شکاف را پر می‌کند.
+
 ## ۶. حافظه
 
 | منبع | سقف |

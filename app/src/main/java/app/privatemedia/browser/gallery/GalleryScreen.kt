@@ -62,6 +62,7 @@ import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.MediaUrlRewriter
+import app.privatemedia.browser.core.PageMemory
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.ui.PageJumpChip
@@ -72,6 +73,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -83,10 +85,19 @@ class GalleryController {
     var error by mutableStateOf<String?>(null)
     var end by mutableStateOf(cacheEnd)
         private set
-    var pageNumber by mutableStateOf(cachePage.coerceAtLeast(1))
+    var pageNumber by mutableStateOf(startPage())
         private set
 
-    private var page = cachePage
+    private var page = startPage()
+
+    private fun startPage(): Int = if (cachePage > 0) cachePage else PageMemory.galleryPage().coerceAtLeast(1)
+
+    /** Loads the remembered page after a cold start; falls back to page 1 on failure. */
+    suspend fun restoreOrLoad() {
+        if (items.isNotEmpty()) return
+        if (page > 1 && jumpTo(page) == null) return
+        jumpTo(1)?.let { error = it }
+    }
 
     suspend fun loadNext() {
         if (loading || end) return
@@ -108,6 +119,7 @@ class GalleryController {
             cacheItems = items
             cachePage = page
             cacheEnd = end
+            PageMemory.setGalleryPage(page)
         }
     }
 
@@ -135,6 +147,7 @@ class GalleryController {
             cacheItems = items
             cachePage = page
             cacheEnd = end
+            PageMemory.setGalleryPage(page)
         }
     }
 
@@ -157,7 +170,25 @@ fun GalleryScreen(prefs: Prefs) {
     var menuFor by remember { mutableStateOf<PhotoItem?>(null) }
 
     LaunchedEffect(Unit) {
-        if (controller.items.isEmpty()) controller.loadNext()
+        controller.restoreOrLoad()
+    }
+
+    var scrollRestored by remember { mutableStateOf(false) }
+    LaunchedEffect(controller.items.size) {
+        if (!scrollRestored && controller.items.isNotEmpty()) {
+            val saved = PageMemory.galleryIndex().coerceIn(0, controller.items.size - 1)
+            if (saved > 0) gridState.scrollToItem(saved)
+            scrollRestored = true
+        }
+    }
+
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest { index ->
+            delay(700)
+            // Stored relative to the last loaded page, which is what a cold start re-fetches.
+            val base = (controller.pageNumber - 1) * GalleryApi.PAGE_SIZE
+            PageMemory.setGalleryIndex((index - base).coerceAtLeast(0))
+        }
     }
 
     LaunchedEffect(gridState) {
