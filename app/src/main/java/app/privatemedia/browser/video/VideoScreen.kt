@@ -73,10 +73,13 @@ import app.privatemedia.browser.core.VideoMeta
 import app.privatemedia.browser.core.WatchLater
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.core.PageMemory
+import app.privatemedia.browser.core.SearchMatch
+import app.privatemedia.browser.core.SearchParser
 import java.util.Locale
 import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.gallery.WordPressApi
 import app.privatemedia.browser.ui.PageJumpChip
+import app.privatemedia.browser.ui.HiddenSearch
 import app.privatemedia.browser.ui.StarButton
 import app.privatemedia.browser.ui.WatchLaterButton
 import app.privatemedia.browser.ui.copyLink
@@ -218,6 +221,22 @@ fun VideoScreen(prefs: Prefs) {
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf<VideoCard?>(null) }
     var menuFor by remember { mutableStateOf<VideoCard?>(null) }
+    var query by remember { mutableStateOf("") }
+    val search = remember(query) { SearchParser.parse(query) }
+    val visible = remember(controller.videos, search, Favorites.items, WatchLater.items) {
+        if (search.isEmpty) controller.videos
+        else controller.videos.filter { video ->
+            SearchMatch.matches(
+                query = search,
+                haystack = video.title + " " + video.url + " " + video.quality + " " + video.duration,
+                starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
+                saved = WatchLater.isSaved(FavoriteKind.Video, video.url),
+                hd = video.quality.contains("HD", ignoreCase = true) ||
+                    video.quality.contains("1080") || video.quality.contains("720"),
+                durationSec = SearchMatch.durationSeconds(video.duration),
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         controller.restoreOrLoad()
@@ -232,7 +251,8 @@ fun VideoScreen(prefs: Prefs) {
         }
     }
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, search) {
+        if (!search.isEmpty) return@LaunchedEffect
         snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest { index ->
             delay(700)
             // Stored relative to the last loaded page, which is what a cold start re-fetches.
@@ -240,7 +260,8 @@ fun VideoScreen(prefs: Prefs) {
         }
     }
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, search) {
+        if (!search.isEmpty) return@LaunchedEffect
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collectLatest { last ->
                 if (controller.videos.isNotEmpty() && last >= controller.videos.size - 7) {
@@ -248,6 +269,8 @@ fun VideoScreen(prefs: Prefs) {
                 }
             }
     }
+
+    LaunchedEffect(query) { if (query.isNotBlank()) gridState.scrollToItem(0) }
 
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
@@ -258,8 +281,8 @@ fun VideoScreen(prefs: Prefs) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(controller.videos.size, key = { controller.videos[it].url }) { index ->
-                val video = controller.videos[index]
+            items(visible.size, key = { visible[it].url }) { index ->
+                val video = visible[index]
                 VideoCell(
                     video = video,
                     starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
@@ -269,6 +292,17 @@ fun VideoScreen(prefs: Prefs) {
                     onClick = { playing = video },
                     onLongClick = { menuFor = video },
                 )
+            }
+            if (!search.isEmpty && visible.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        "چیزی با این جستجو پیدا نشد. عبارت دیگر یا پاک‌کردن فیلترها را امتحان کنید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    )
+                }
             }
             if (controller.loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -296,7 +330,7 @@ fun VideoScreen(prefs: Prefs) {
             }
         }
 
-        PageJumpChip(
+        if (search.isEmpty) PageJumpChip(
             currentPage = controller.pageNumber,
             scrolling = gridState.isScrollInProgress,
             perPage = VideoApi.PAGE_SIZE,
@@ -305,6 +339,17 @@ fun VideoScreen(prefs: Prefs) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 14.dp),
+        )
+
+        HiddenSearch(
+            query = query,
+            onQueryChange = { query = it },
+            resultCount = visible.size,
+            totalCount = controller.videos.size,
+            showHd = true,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 10.dp, bottom = 14.dp),
         )
 
         playing?.let { video ->

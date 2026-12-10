@@ -63,11 +63,14 @@ import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.PageMemory
+import app.privatemedia.browser.core.SearchMatch
+import app.privatemedia.browser.core.SearchParser
 import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.core.WatchLater
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.ui.MediaActionsDialog
 import app.privatemedia.browser.ui.PageJumpChip
+import app.privatemedia.browser.ui.HiddenSearch
 import app.privatemedia.browser.ui.StarButton
 import app.privatemedia.browser.ui.WatchLaterButton
 import app.privatemedia.browser.ui.copyLink
@@ -208,6 +211,19 @@ fun GalleryScreen(prefs: Prefs) {
     val scope = rememberCoroutineScope()
     var openIndex by remember { mutableStateOf<Int?>(null) }
     var menuFor by remember { mutableStateOf<PhotoItem?>(null) }
+    var query by remember { mutableStateOf("") }
+    val search = remember(query) { SearchParser.parse(query) }
+    val visible = remember(controller.items, search, Favorites.items, WatchLater.items) {
+        if (search.isEmpty) controller.items
+        else controller.items.filter { item ->
+            SearchMatch.matches(
+                query = search,
+                haystack = item.permalink + " " + item.url + " " + item.timeAgo,
+                starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
+                saved = WatchLater.isSaved(FavoriteKind.Photo, item.pageUrl()),
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         controller.restoreOrLoad()
@@ -222,7 +238,8 @@ fun GalleryScreen(prefs: Prefs) {
         }
     }
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, search) {
+        if (!search.isEmpty) return@LaunchedEffect
         snapshotFlow { gridState.firstVisibleItemIndex }.collectLatest { index ->
             delay(700)
             // Stored relative to the last loaded page, which is what a cold start re-fetches.
@@ -230,7 +247,8 @@ fun GalleryScreen(prefs: Prefs) {
         }
     }
 
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, search) {
+        if (!search.isEmpty) return@LaunchedEffect
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collectLatest { last ->
                 if (controller.items.isNotEmpty() && last >= controller.items.size - 9) {
@@ -238,6 +256,8 @@ fun GalleryScreen(prefs: Prefs) {
                 }
             }
     }
+
+    LaunchedEffect(query) { if (query.isNotBlank()) gridState.scrollToItem(0) }
 
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
@@ -248,8 +268,8 @@ fun GalleryScreen(prefs: Prefs) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(controller.items.size, key = { controller.items[it].id }) { index ->
-                val item = controller.items[index]
+            items(visible.size, key = { visible[it].id }) { index ->
+                val item = visible[index]
                 PhotoCell(
                     item = item,
                     width = prefs.thumbWidth,
@@ -260,6 +280,17 @@ fun GalleryScreen(prefs: Prefs) {
                     onClick = { openIndex = index },
                     onLongClick = { menuFor = item },
                 )
+            }
+            if (!search.isEmpty && visible.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        "چیزی با این جستجو پیدا نشد. عبارت دیگر یا پاک‌کردن فیلترها را امتحان کنید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    )
+                }
             }
             if (controller.loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -298,7 +329,7 @@ fun GalleryScreen(prefs: Prefs) {
             }
         }
 
-        PageJumpChip(
+        if (search.isEmpty) PageJumpChip(
             currentPage = controller.pageNumber,
             scrolling = gridState.isScrollInProgress,
             perPage = GalleryApi.PAGE_SIZE,
@@ -310,15 +341,25 @@ fun GalleryScreen(prefs: Prefs) {
         )
 
         openIndex?.let { index ->
-            if (controller.items.isNotEmpty()) {
+            if (visible.isNotEmpty()) {
                 PhotoPager(
-                    items = controller.items,
-                    startIndex = index.coerceIn(0, controller.items.lastIndex),
+                    items = visible,
+                    startIndex = index.coerceIn(0, visible.lastIndex),
                     prefs = prefs,
                     onClose = { openIndex = null },
                 )
             }
         }
+
+        HiddenSearch(
+            query = query,
+            onQueryChange = { query = it },
+            resultCount = visible.size,
+            totalCount = controller.items.size,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 10.dp, bottom = 14.dp),
+        )
 
         menuFor?.let { item ->
             MediaActionsDialog(

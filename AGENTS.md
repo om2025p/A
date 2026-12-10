@@ -7,3 +7,11 @@
 - `FavoritesScreen`: دو بخش + چیپ فیلتر روز/ساعت؛ `Tab.Favorites` حالا «ذخیره‌ها» با آیکون Bookmark.
 - `BackupCodec.SCHEMA = 3` با `watchLater` (سازگار با 1 و 2).
 - کلیدهای فیلتر: انتخاب روز، فیلتر ساعت را صفر می‌کند؛ فیلتر منقضی خودکار پاک می‌شود.
+
+## 1.12.0 (vc 14) — جستجوی پیشرفتهٔ پنهان
+- `core/Search.kt`: `SearchParser.parse`/`normalize` + `SearchMatch.matches`/`durationSeconds`؛ بدون وابستگی اندروید.
+- نرمال‌سازی NFKD: ی/ك عربی، اعراب، ZWNJ، کشیده، ارقام فارسی/عربی → ASCII.
+- `ui/HiddenSearch.kt`: سه حالت (دکمهٔ ۴۰dp، قرص نتیجه، ModalBottomSheet با چیپ‌های star:/saved:/hd:/dur:).
+- گالری/ویدیو: `visible` مشتق‌شده؛ در حالت جستجو `loadNext` و ثبت `PageMemory` خاموش؛ PageJumpChip پنهان.
+- تست: `SearchTest` ۸ تست (مجموع ۵۶).
+- **نکتهٔ محیط**: کانتینر بین دستورها بازنشانی می‌شود و JDK سیستمی می‌پرد. JDK پایدار در `/workspace/toolchain/jdk-21` (Temurin 21.0.13) نصب شد؛ `JAVA_HOME=/workspace/toolchain/jdk-21`.
