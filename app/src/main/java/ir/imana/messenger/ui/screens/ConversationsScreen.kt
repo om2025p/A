@@ -121,15 +121,22 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
     val tabs: StateFlow<List<ir.imana.messenger.data.db.TabGroup>> = tabDao.flowGroups()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val tabCounts: StateFlow<Map<Long, Int>> = tabDao.flowCounts()
-        .map { list -> list.associate { it.tabId to it.total } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-
     val selectedTab = MutableStateFlow<Long?>(null)
 
     val tabMembers: StateFlow<Map<Long, Set<String>>> = tabDao.flowMembers()
         .map { list -> list.groupBy({ it.tabId }, { it.address }).mapValues { it.value.toSet() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val tabUnread: StateFlow<Map<Long, Int>> = combine(
+        locator.smsRepo.conversationsFlow(),
+        tabMembers,
+    ) { list, members ->
+        members.mapValues { (_, addresses) ->
+            list.filter {
+                !it.blocked && !it.archived && addresses.contains(PhoneNumbers.canonical(it.address))
+            }.sumOf { it.unreadCount }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val tabFilter = combine(selectedTab, tabMembers) { id, members -> id to members }
 
@@ -345,7 +352,7 @@ fun ConversationsScreen(
     val expandedNodes by vm.expandedNodes.collectAsState()
     var pendingAction by remember { mutableStateOf<ConfirmAction?>(null) }
     val tabs by vm.tabs.collectAsState()
-    val tabCounts by vm.tabCounts.collectAsState()
+    val tabUnread by vm.tabUnread.collectAsState()
     val selectedTab by vm.selectedTab.collectAsState()
     val pickable by vm.pickable.collectAsState()
     val tabMembers by vm.tabMembers.collectAsState()
@@ -482,7 +489,7 @@ fun ConversationsScreen(
                 if (!archived) {
                     TabChipsRow(
                         tabs = tabs,
-                        counts = tabCounts,
+                        unread = tabUnread,
                         selected = selectedTab,
                         onSelect = { vm.selectTab(it) },
                         onCreate = { newTabOpen = true },

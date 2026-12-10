@@ -1,5 +1,6 @@
 package ir.imana.messenger.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,7 +52,7 @@ import ir.imana.messenger.util.PhoneNumbers
 @Composable
 fun TabChipsRow(
     tabs: List<TabGroup>,
-    counts: Map<Long, Int>,
+    unread: Map<Long, Int>,
     selected: Long?,
     onSelect: (Long?) -> Unit,
     onCreate: () -> Unit,
@@ -68,11 +71,28 @@ fun TabChipsRow(
             colors = chipColors(selected == null),
         )
         tabs.forEach { tab ->
+            val unreadCount = unread[tab.id] ?: 0
             AssistChip(
                 onClick = { onSelect(tab.id) },
                 label = {
-                    val count = counts[tab.id] ?: 0
-                    Text(tab.name + if (count > 0) " " + PhoneNumbers.toPersianDigits(count.toString()) else "")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tab.name)
+                        if (unreadCount > 0) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    PhoneNumbers.toPersianDigits(unreadCount.toString()),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
                 },
                 colors = chipColors(selected == tab.id),
             )
