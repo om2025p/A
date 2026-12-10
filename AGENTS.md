@@ -68,6 +68,15 @@
 5. `ConversationsViewModel` گفتگوهای `blocked` را فیلتر می‌کند — مسدودسازی یعنی پنهان از فهرست، نه حذف.
 6. هنگام نوشتن فلگ‌ها همیشه از `withPin/withArchive/withMute/withPopup` استفاده کن تا بقیهٔ فیلدها پاک نشوند.
 
+## تب‌های اختصاصی (۲.۸.۰)
+
+- جدول‌ها: `tab_group(id, name, position, createdAt)` و `tab_member(tabId, address)` — DB v9
+- `TabDao` در `data/db/Daos.kt`؛ UI در `ui/screens/TabUi.kt`
+- عضوها با آدرس **canonical** ذخیره می‌شوند (`PhoneNumbers.canonical`)
+- فیلتر در `ConversationsViewModel.conversations` با `tabFilter` (تب + اعضا) انجام می‌شود
+- «همه» = `selectedTab == null`؛ تب حذف‌شده انتخاب را به «همه» برمی‌گرداند
+- اگر تب انتخاب شده باشد، دکمهٔ + و حالت خالی وسط صفحه فعال می‌شوند
+
 ## تحویل نسخه
 
 1. `docs/CHANGELOG.md` را با شمارهٔ نسخه و versionCode به‌روز کن.
