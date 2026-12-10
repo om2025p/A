@@ -7,7 +7,7 @@
 
 ## بررسی فایل قبل از نصب
 
-هش SHA-256 نسخهٔ فعلی در [`ARTIFACTS.md`](ARTIFACTS.md) آمده است. قبل از نصب:
+نسخهٔ فعلی 1.10.0 (versionCode 12) است. هش SHA-256 در [`ARTIFACTS.md`](ARTIFACTS.md) آمده است. قبل از نصب:
 
 ```bash
 sha256sum PrivateMediaBrowser-1.1.0-release.apk

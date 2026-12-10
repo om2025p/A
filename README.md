@@ -8,16 +8,33 @@
 
 ---
 
+## ۰. مستندات
+
+| سند | موضوع |
+|---|---|
+| [`docs/INDEX.md`](docs/INDEX.md) | فهرست کامل مستندات و اینکه کدام سند به چه کاری می‌آید |
+| [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | تاریخچهٔ نسخه‌به‌نسخه از 1.0.0 تا 1.10.0 |
+| [`docs/INSTALL.md`](docs/INSTALL.md) | نصب، امضا، به‌روزرسانی |
+| [`docs/SETTINGS.md`](docs/SETTINGS.md) | همهٔ تنظیمات |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | معماری فنی |
+| [`docs/SITE-MAP.md`](docs/SITE-MAP.md) | نقشهٔ صفحات سایت |
+| [`docs/TEST-REPORT.md`](docs/TEST-REPORT.md) | گزارش تست و اندازهٔ خروجی‌ها |
+| [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md) | هش فایل‌ها و گواهی امضا |
+| [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) | محدودیت‌های شناخته‌شده |
+| [`docs/backlog/README.md`](docs/backlog/README.md) | درخواست‌های پیاده‌نشده |
+
+---
+
 ## ۱. وضعیت واقعی ساخت
 
 | مورد | مسیر | اندازه |
 |---|---|---|
 | APK دیباگ | `app/build/outputs/apk/debug/app-debug.apk` | ۲۰٫۰ MiB |
-| APK ریلیز (امضا‌شده، R8) | `app/build/outputs/apk/release/app-release.apk` | ۲٫۲۴ MiB |
-| AAB ریلیز | `app/build/outputs/bundle/release/app-release.aab` | ۵٫۴۲ MiB |
+| APK ریلیز (امضا‌شده، R8) | `app/build/outputs/apk/release/app-release.apk` | ۲٫۲۶ MiB |
+| AAB ریلیز | `app/build/outputs/bundle/release/app-release.aab` | ۵٫۴۳ MiB |
 
 - هش SHA-256 هر فایل، گواهی امضا و روش بررسی: [`docs/ARTIFACTS.md`](docs/ARTIFACTS.md).
-- ۲۳ تست واحد JVM: همه پاس.
+- ۴۳ تست واحد JVM (۵ تست شبکه به‌صورت پیش‌فرض skip): همه پاس.
 - `lintVitalRelease`: پاس.
 - حداقل اندروید: 7.0 (API 24) — هدف: API 35.
 
