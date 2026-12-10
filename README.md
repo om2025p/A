@@ -32,6 +32,7 @@
 | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) | عیب‌یابی کاربر |
 | [CHANGELOG](docs/CHANGELOG.md) | تاریخچه نسخه‌ها |
 | [ROADMAP](docs/ROADMAP.md) | قدم‌های بعدی |
+| [AI_HANDOFF_PROMPT](docs/AI_HANDOFF_PROMPT.md) | پرامپت ادامهٔ کار برای هوش مصنوعی بعدی |
 
 ---
 

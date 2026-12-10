@@ -19,3 +19,4 @@
 | [TROUBLESHOOTING](TROUBLESHOOTING.md) | کاربر | وقتی چیزی کار نمی‌کند |
 | [CHANGELOG](CHANGELOG.md) | همه | تاریخچه نسخه‌ها |
 | [ROADMAP](ROADMAP.md) | مدیر محصول | قدم‌های بعدی و کارهای نکرده |
+| [AI_HANDOFF_PROMPT](AI_HANDOFF_PROMPT.md) | عامل هوش مصنوعی بعدی | پرامپت آماده و وضعیت واقعی پروژه برای ادامهٔ کار |
