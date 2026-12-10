@@ -284,6 +284,14 @@ private fun inject(view: WebView, state: WebState) {
     view.evaluateJavascript(PageScripts.init(width, prefs.memorySaver), null)
 }
 
+fun restoreScrollNow(web: WebView, state: WebState) {
+    if (!state.prefs.saveScroll) return
+    val url = web.url ?: return
+    val y = state.scrollMemory[url] ?: return
+    if (y <= 0) return
+    web.evaluateJavascript(PageScripts.restoreScroll(y), null)
+}
+
 fun saveScrollNow(web: WebView, state: WebState) {
     if (!state.prefs.saveScroll) return
     val url = web.url ?: return

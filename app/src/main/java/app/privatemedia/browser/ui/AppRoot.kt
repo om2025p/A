@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,7 +48,9 @@ import app.privatemedia.browser.web.FullscreenVideo
 import app.privatemedia.browser.web.WebScreen
 import app.privatemedia.browser.web.WebState
 import app.privatemedia.browser.web.createWebView
+import app.privatemedia.browser.web.restoreScrollNow
 import app.privatemedia.browser.web.saveScrollNow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -68,13 +71,25 @@ fun AppRoot() {
         val prefs by Settings.flow.collectAsStateWithLifecycle(initialValue = Prefs())
 
         var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+        val tabStates = rememberSaveableStateHolder()
         val webState = remember { WebState() }
         val webView = remember(webState.crashToken) { createWebView(ctx, webState) }
 
         LaunchedEffect(prefs) { webState.prefs = prefs }
 
         LaunchedEffect(tab) {
-            if (tab == Tab.Home) webView.onResume() else webView.onPause()
+            if (tab == Tab.Home) {
+                webView.onResume()
+                // The site can scroll itself on visibility changes, so re-apply the saved
+                // offset a few times after the page becomes visible again.
+                repeat(3) { attempt ->
+                    if (attempt > 0) delay(140)
+                    restoreScrollNow(webView, webState)
+                }
+            } else {
+                saveScrollNow(webView, webState)
+                webView.onPause()
+            }
         }
 
         DisposableEffect(webView) {
@@ -143,19 +158,23 @@ fun AppRoot() {
                             .fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
                     ) {
-                        when (tab) {
-                            Tab.Gallery -> GalleryScreen(prefs)
-                            Tab.Video -> VideoScreen(prefs)
-                            Tab.Favorites -> FavoritesScreen(prefs)
-                            Tab.Downloads -> DownloadsScreen()
-                            Tab.Settings -> SettingsScreen(
-                                prefs = prefs,
-                                onClearCache = {
-                                    runCatching { webView.clearCache(true) }
-                                    runCatching { ctx.cacheDir.deleteRecursively() }
-                                },
-                            )
-                            Tab.Home -> Unit
+                        // Each tab keeps its own saveable state (grid/list scroll offset,
+                        // dialog flags) so switching tabs never resets the position.
+                        tabStates.SaveableStateProvider(tab.name) {
+                            when (tab) {
+                                Tab.Gallery -> GalleryScreen(prefs)
+                                Tab.Video -> VideoScreen(prefs)
+                                Tab.Favorites -> FavoritesScreen(prefs)
+                                Tab.Downloads -> DownloadsScreen()
+                                Tab.Settings -> SettingsScreen(
+                                    prefs = prefs,
+                                    onClearCache = {
+                                        runCatching { webView.clearCache(true) }
+                                        runCatching { ctx.cacheDir.deleteRecursively() }
+                                    },
+                                )
+                                Tab.Home -> Unit
+                            }
                         }
                     }
                 }

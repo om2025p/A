@@ -79,15 +79,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class VideoController {
-    var videos by mutableStateOf<List<VideoCard>>(emptyList())
+    var videos by mutableStateOf(cacheVideos)
         private set
     var loading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
-    var end by mutableStateOf(false)
+    var end by mutableStateOf(cacheEnd)
         private set
 
-    private var page = 0
+    private var page = cachePage
 
     suspend fun loadNext() {
         if (loading || end) return
@@ -105,7 +105,18 @@ class VideoController {
             error = "بارگذاری ویدیوها ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
+            cacheVideos = videos
+            cachePage = page
+            cacheEnd = end
         }
+    }
+
+    // Keeps the loaded pages alive across tab switches and rotation, so returning to the
+    // video grid restores the same offset instead of refetching page 1.
+    private companion object {
+        var cacheVideos: List<VideoCard> = emptyList()
+        var cachePage = 0
+        var cacheEnd = false
     }
 }
 

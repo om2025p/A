@@ -74,6 +74,12 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - سقف ۲۰۰۰ مورد؛ ذخیره با `apply()` و بدون I/O روی مسیر بحرانی UI.
 - کپی لینک با `ClipboardManager` انجام می‌شود (بدون مجوز اضافه). «لینک مستقیم فایل» ویدیو با همان `VideoApi.resolve` حل می‌شود و در صورت شکست، پیام فارسی نمایش می‌دهد.
 
+## ۵٫۲. حفظ موقعیت اسکرول
+
+- `AppRoot` یک `rememberSaveableStateHolder` دارد و محتوای هر تب با `SaveableStateProvider(tab.name)` بسته می‌شود؛ بنابراین `LazyGridState`/`LazyListState` هر تب (که خودشان saveable هستند) با سوئیچ تب و چرخش صفحه برمی‌گردند.
+- `GalleryController` و `VideoController` فهرست بارگذاری‌شده، شمارهٔ صفحه و پرچم پایان را در `companion object` نگه می‌دارند؛ کنترلر تازه با دادهٔ کش شروع می‌شود، پس بازگردانی آفست روی فهرست خالی انجام نمی‌شود.
+- WebView هرگز detach نمی‌شود؛ `saveScrollNow`/`restoreScrollNow` آفست پیکسلی را بر اساس URL نگه می‌دارند و هنگام بازگشت به تب خانه سه بار (۰/۱۴۰/۲۸۰ms) اعمال می‌شود.
+
 ## ۶. حافظه
 
 | منبع | سقف |

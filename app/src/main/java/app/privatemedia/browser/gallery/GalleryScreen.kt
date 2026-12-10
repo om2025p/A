@@ -75,15 +75,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class GalleryController {
-    var items by mutableStateOf<List<PhotoItem>>(emptyList())
+    var items by mutableStateOf(cacheItems)
         private set
     var loading by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
-    var end by mutableStateOf(false)
+    var end by mutableStateOf(cacheEnd)
         private set
 
-    private var page = 0
+    private var page = cachePage
 
     suspend fun loadNext() {
         if (loading || end) return
@@ -101,7 +101,18 @@ class GalleryController {
             error = "بارگذاری گالری ناموفق بود: ${e.message ?: "خطای شبکه"}"
         } finally {
             loading = false
+            cacheItems = items
+            cachePage = page
+            cacheEnd = end
         }
+    }
+
+    // Keeps the loaded pages alive across tab switches and rotation, so returning to the
+    // gallery restores the grid at the same offset instead of refetching page 1.
+    private companion object {
+        var cacheItems: List<PhotoItem> = emptyList()
+        var cachePage = 0
+        var cacheEnd = false
     }
 }
 
