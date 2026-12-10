@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,13 +119,6 @@ fun FavoritesScreen(prefs: Prefs) {
                     repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-        }
-
-        item {
-            TextButton(
-                onClick = { Favorites.clear() },
-                modifier = Modifier.padding(top = 8.dp),
-            ) { Text("پاک‌کردن همهٔ ستاره‌ها") }
         }
     }
 

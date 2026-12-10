@@ -78,8 +78,12 @@ object Favorites {
         persist()
     }
 
-    fun clear() {
-        items = emptyList()
+    /** Replaces the whole list, used by backup restore. */
+    fun replaceAll(incoming: List<Favorite>) {
+        items = incoming
+            .distinctBy { it.kind to it.key }
+            .sortedByDescending { it.addedAt }
+            .take(FavoritesCodec.MAX)
         persist()
     }
 

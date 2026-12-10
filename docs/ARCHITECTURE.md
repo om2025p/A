@@ -95,6 +95,13 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - گروه‌بندی بر اساس روز محلی: `Jalali.dayStart(addedAt)` کلید هر گروه است و `Jalali.dayLabel` سرصفحه را می‌سازد («امروز»/«دیروز» یا «شنبه ۱۹ آذر ۱۴۰۵»).
 - `core/JalaliDate.kt` تبدیل تاریخ را بدون وابستگی بیرونی انجام می‌دهد؛ `java.time` روی minSdk 24 بدون desugaring در دسترس نیست. صحت تبدیل با `JalaliTest` بررسی می‌شود (نوروز ۱۴۰۳/۱۴۰۵، ۱۹ آذر ۱۴۰۵ و ۱ ژانویهٔ ۲۰۲۵).
 
+## ۵٫۵. پشتیبان‌گیری
+
+- `core/Backup.kt`: `BackupPayload` (schema, appVersion, createdAt, settings, favorites, blockStats) با kotlinx.serialization؛ `BackupCodec.decode` فقط schema های ۱..۱ را می‌پذیرد و کلیدهای ناشناخته را نادیده می‌گیرد.
+- `Settings.replaceAll`, `Favorites.replaceAll`, `BlockStats.setAll` تنها راه‌های نوشتن دسته‌جمعی هستند و فقط از مسیر بازیابی صدا زده می‌شوند.
+- `ui/BackupControls.kt` از Storage Access Framework استفاده می‌کند (`CreateDocument`/`OpenDocument`)، پس مجوز ذخیره‌سازی لازم نیست؛ نوشتن با `openOutputStream(uri, "wt")` و فالبک `"w"` انجام می‌شود.
+- `Favorites.clear()` و دکمهٔ «پاک‌کردن همهٔ ستاره‌ها» در 1.6.0 حذف شدند؛ حذف فقط مورد‌به‌مورد است.
+
 ## ۶. حافظه
 
 | منبع | سقف |

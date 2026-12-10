@@ -73,5 +73,19 @@ object Settings {
     suspend fun setExternalInApp(v: Boolean) = app.settingsStore.edit { it[K_EXT] = v }
     suspend fun setSaveScroll(v: Boolean) = app.settingsStore.edit { it[K_SCROLL] = v }
 
+    /** Overwrites every stored key, used by backup restore. */
+    suspend fun replaceAll(p: Prefs) = app.settingsStore.edit { e ->
+        e[K_AD] = p.adblockEnabled
+        e[K_THUMB] = p.thumbWidth.coerceIn(160, 1280)
+        e[K_PREFETCH] = p.prefetch
+        e[K_SAVER] = p.memorySaver
+        e[K_AUTOPLAY] = p.autoplay
+        e[K_AGE] = p.ageConfirmed
+        e[K_LIST_URL] = p.blocklistUrl
+        e[K_LIST_VER] = p.blocklistVersion
+        e[K_EXT] = p.externalLinksInApp
+        e[K_SCROLL] = p.saveScroll
+    }
+
     suspend fun reset() = app.settingsStore.edit { it.clear() }
 }

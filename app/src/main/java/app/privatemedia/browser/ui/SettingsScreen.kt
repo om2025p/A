@@ -220,6 +220,10 @@ fun SettingsScreen(prefs: Prefs, onClearCache: () -> Unit) {
             )
         }
 
+        item { SectionTitle("پشتیبان‌گیری") }
+
+        item { BackupControls(prefs) }
+
         item { SectionTitle("بازنشانی") }
 
         item {

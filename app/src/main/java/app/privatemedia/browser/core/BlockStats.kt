@@ -42,6 +42,17 @@ object BlockStats {
         sp.edit().putLong("popups", _popups.value).apply()
     }
 
+    fun setAll(ads: Long, trackers: Long, popups: Long) {
+        _ads.value = ads.coerceAtLeast(0)
+        _trackers.value = trackers.coerceAtLeast(0)
+        _popups.value = popups.coerceAtLeast(0)
+        sp.edit()
+            .putLong("ads", _ads.value)
+            .putLong("trackers", _trackers.value)
+            .putLong("popups", _popups.value)
+            .apply()
+    }
+
     fun reset() {
         _ads.value = 0
         _trackers.value = 0
