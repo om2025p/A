@@ -26,9 +26,12 @@ object PhoneNumbers {
     /** نرمال‌سازی برای مقایسه و مسدودسازی: فقط ارقام، با تبدیل +98 به 0. */
     fun canonical(raw: String): String {
         var s = normalizeDigits(raw).filter { it.isDigit() || it == '+' }
-        if (s.startsWith("+98")) s = "0" + s.removePrefix("+98")
-        if (s.startsWith("0098")) s = "0" + s.removePrefix("0098")
-        if (s.startsWith("98") && s.length == 12) s = "0" + s.removePrefix("98")
+        if (s.startsWith("+")) s = s.removePrefix("+")
+        if (s.startsWith("00")) s = s.removePrefix("00")
+        // 98XXXXXXXXXX (country code without plus) -> 0XXXXXXXXXX
+        if (s.startsWith("98") && s.length >= 12) s = "0" + s.substring(2)
+        // 9XXXXXXXXX (mobile without trunk zero) -> 0XXXXXXXXXX
+        if (s.startsWith("9") && s.length == 10) s = "0" + s
         return s
     }
 

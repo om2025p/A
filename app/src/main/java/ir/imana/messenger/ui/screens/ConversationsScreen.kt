@@ -123,18 +123,16 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     val selectedTab = MutableStateFlow<Long?>(null)
 
-    val tabMembers: StateFlow<Map<Long, Set<String>>> = tabDao.flowMembers()
-        .map { list -> list.groupBy({ it.tabId }, { it.address }).mapValues { it.value.toSet() } }
+    val tabMembers: StateFlow<Map<Long, TabMembers>> = tabDao.flowMembers()
+        .map { list -> TabFiltering.group(list) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val tabUnread: StateFlow<Map<Long, Int>> = combine(
         locator.smsRepo.conversationsFlow(),
         tabMembers,
     ) { list, members ->
-        members.mapValues { (_, addresses) ->
-            list.filter {
-                !it.blocked && !it.archived && addresses.contains(PhoneNumbers.canonical(it.address))
-            }.sumOf { it.unreadCount }
+        members.mapValues { (_, tab) ->
+            list.filter { !it.blocked && !it.archived && tab.contains(it) }.sumOf { it.unreadCount }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
@@ -146,6 +144,14 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectTab(id: Long?) {
         selectedTab.value = id
+        viewModelScope.launch { locator.settings.setSelectedTab(id) }
+    }
+
+    init {
+        viewModelScope.launch {
+            val saved = locator.settings.selectedTab.first()
+            if (saved > 0L) selectedTab.value = saved
+        }
     }
 
     fun createTab(name: String, withAddress: String? = null) {
@@ -174,20 +180,26 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleMember(tabId: Long, address: String) {
-        val canonical = PhoneNumbers.canonical(address)
+    fun toggleMember(tabId: Long, conversation: Conversation) {
+        val canonical = PhoneNumbers.canonical(conversation.address)
         viewModelScope.launch {
-            val current = tabMembers.value[tabId].orEmpty()
-            if (current.contains(canonical)) {
-                tabDao.removeMember(tabId, canonical)
+            val current = tabMembers.value[tabId]
+            if (current != null && current.contains(conversation)) {
+                tabDao.removeMember(tabId, canonical, conversation.threadId)
             } else {
-                tabDao.addMember(ir.imana.messenger.data.db.TabMember(tabId, canonical))
+                tabDao.addMember(
+                    ir.imana.messenger.data.db.TabMember(
+                        tabId = tabId,
+                        address = canonical,
+                        threadId = conversation.threadId,
+                    )
+                )
             }
         }
     }
 
-    fun isMember(tabId: Long, address: String): Boolean =
-        tabMembers.value[tabId].orEmpty().contains(PhoneNumbers.canonical(address))
+    fun isMember(tabId: Long, conversation: Conversation): Boolean =
+        tabMembers.value[tabId]?.contains(conversation) ?: false
 
     val conversations: StateFlow<List<Conversation>> = combine(
         locator.smsRepo.conversationsFlow(),
@@ -204,9 +216,7 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         val tabId = filter.first
         val members = filter.second
         list.filter { it.archived == archived && !it.blocked }
-            .filter { c ->
-                tabId == null || members[tabId].orEmpty().contains(PhoneNumbers.canonical(c.address))
-            }
+            .filter { c -> TabFiltering.apply(listOf(c), tabId, members).isNotEmpty() }
             .filter { c ->
                 normalized.isEmpty() ||
                     c.title.contains(normalized, ignoreCase = true) ||
@@ -765,7 +775,7 @@ fun ConversationsScreen(
         AddMembersDialog(
             tabName = activeTab.name,
             conversations = pickable,
-            members = tabMembers[activeTab.id].orEmpty(),
+            members = { c -> tabMembers[activeTab.id]?.contains(c) ?: false },
             onToggle = { vm.toggleMember(activeTab.id, it) },
             onDismiss = { addMembersOpen = false },
         )
@@ -774,8 +784,8 @@ fun ConversationsScreen(
         AssignTabsDialog(
             title = conversation.title,
             tabs = tabs,
-            isMember = { tabId -> vm.isMember(tabId, conversation.address) },
-            onToggle = { tabId -> vm.toggleMember(tabId, conversation.address) },
+            isMember = { tabId -> vm.isMember(tabId, conversation) },
+            onToggle = { tabId -> vm.toggleMember(tabId, conversation) },
             onCreateTab = {
                 assignTo = null
                 newTabOpen = true

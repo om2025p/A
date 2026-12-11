@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +42,7 @@ class SettingsRepository(private val context: Context) {
         val tariff = intPreferencesKey("sms_tariff_per_part")
         val confirmTwice = booleanPreferencesKey("confirm_twice")
         val groupingMode = stringPreferencesKey("grouping_mode")
+        val selectedTab = longPreferencesKey("selected_tab")
         val expandedNodes = stringPreferencesKey("expanded_nodes")
         val popupEnabled = booleanPreferencesKey("popup_enabled")
         val popupClose = intPreferencesKey("popup_close_seconds")
@@ -106,6 +108,9 @@ class SettingsRepository(private val context: Context) {
     val confirmTwiceEnabled: Flow<Boolean> =
         context.dataStore.data.map { it[Keys.confirmTwice] ?: true }
 
+    val selectedTab: Flow<Long> =
+        context.dataStore.data.map { it[Keys.selectedTab] ?: -1L }
+
     val groupingMode: Flow<String> =
         context.dataStore.data.map { it[Keys.groupingMode] ?: "tree" }
 
@@ -121,6 +126,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun popupEnabledOnce(): Boolean = popupEnabled.first()
 
     suspend fun popupCloseSecondsOnce(): Int = popupCloseSeconds.first()
+
+    suspend fun setSelectedTab(id: Long?) {
+        context.dataStore.edit { it[Keys.selectedTab] = id ?: -1L }
+    }
 
     suspend fun setPopupEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.popupEnabled] = enabled }

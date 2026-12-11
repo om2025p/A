@@ -293,8 +293,8 @@ interface TabDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addMember(member: TabMember)
 
-    @Query("DELETE FROM tab_member WHERE tabId = :tabId AND address = :address")
-    suspend fun removeMember(tabId: Long, address: String)
+    @Query("DELETE FROM tab_member WHERE tabId = :tabId AND (address = :address OR threadId = :threadId)")
+    suspend fun removeMember(tabId: Long, address: String, threadId: Long)
 
     @Query("SELECT IFNULL(MAX(position), -1) FROM tab_group")
     suspend fun maxPosition(): Int

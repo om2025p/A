@@ -147,8 +147,8 @@ fun NewTabDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
 fun AddMembersDialog(
     tabName: String,
     conversations: List<Conversation>,
-    members: Set<String>,
-    onToggle: (String) -> Unit,
+    members: (Conversation) -> Boolean,
+    onToggle: (Conversation) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var q by remember { mutableStateOf("") }
@@ -183,12 +183,12 @@ fun AddMembersDialog(
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                         items(filtered, key = { it.threadId.toString() + it.address }) { c ->
-                            val checked = members.contains(PhoneNumbers.canonical(c.address))
+                            val checked = members(c)
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(checked = checked, onCheckedChange = { onToggle(c.address) })
+                                Checkbox(checked = checked, onCheckedChange = { onToggle(c) })
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         c.title,

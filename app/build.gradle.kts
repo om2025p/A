@@ -20,8 +20,8 @@ android {
         applicationId = "ir.imana.messenger"
         minSdk = 29
         targetSdk = 35
-        versionCode = 36
-        versionName = "2.8.1"
+        versionCode = 37
+        versionName = "2.8.2"
         vectorDrawables { useSupportLibrary = true }
         resourceConfigurations += listOf("fa")
     }
@@ -92,6 +92,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
     testImplementation("androidx.test:core:1.5.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("androidx.activity:activity-compose:1.9.3")
 }
 
 ksp {

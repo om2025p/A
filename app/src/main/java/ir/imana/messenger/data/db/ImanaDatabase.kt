@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TabGroup::class,
         TabMember::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class ImanaDatabase : RoomDatabase() {
@@ -125,6 +125,12 @@ abstract class ImanaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tab_member` ADD COLUMN `threadId` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: ImanaDatabase? = null
 
@@ -134,7 +140,7 @@ abstract class ImanaDatabase : RoomDatabase() {
                     context.applicationContext,
                     ImanaDatabase::class.java,
                     "imana.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { instance = it }
             }
     }
 }

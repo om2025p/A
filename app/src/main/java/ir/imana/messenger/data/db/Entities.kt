@@ -121,6 +121,7 @@ data class TabGroup(
 data class TabMember(
     val tabId: Long,
     val address: String,
+    val threadId: Long = 0L,
 )
 
 data class TabCount(
