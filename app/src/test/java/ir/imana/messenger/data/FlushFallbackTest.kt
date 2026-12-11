@@ -45,6 +45,10 @@ class FlushFallbackTest {
         override fun flowByThread(threadId: Long): Flow<List<StoredMessage>> = emptyFlow()
         override fun flowByAddress(address: String): Flow<List<StoredMessage>> = emptyFlow()
         override suspend fun distinctAddresses(): List<String> = stored.map { it.address }.distinct()
+        override suspend fun threadIdForAddress(address: String): Long? =
+            stored.firstOrNull { it.address == address }?.threadId
+        override suspend fun countForAddress(address: String): Int =
+            stored.count { it.address == address }
         override fun flowByAddresses(addresses: List<String>): Flow<List<StoredMessage>> = emptyFlow()
         override fun countsByAddress(): Flow<List<AddressCount>> = emptyFlow()
         override suspend fun byThreadOnce(threadId: Long) = stored.filter { it.threadId == threadId }

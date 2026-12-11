@@ -166,6 +166,7 @@ fun MembersPickerContent(
         }
     }
     val chosen = conversations.count { isMember(it) }
+    val hidden = conversations.count { it.blocked || it.archived }
 
     Column(Modifier.fillMaxWidth()) {
         Text(
@@ -183,6 +184,14 @@ fun MembersPickerContent(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp),
         )
+        if (hidden > 0) {
+            Text(
+                "مخاطب مسدود یا آرشیو با افزودن، خودکار به فهرست گفتگوها برمی‌گردد.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+            )
+        }
         if (filtered.isEmpty()) {
             Text(
                 "گفتگویی پیدا نشد.",
@@ -209,11 +218,29 @@ fun MembersPickerContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                PhoneNumbers.toEnglishDigits(c.address),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    PhoneNumbers.toEnglishDigits(c.address),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (c.blocked) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "مسدود",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                if (c.archived) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "آرشیو",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                     HorizontalDivider()
@@ -408,6 +435,37 @@ fun TabsSettingsCard(vm: SettingsViewModel) {
                 TextButton(onClick = { vm.deleteTab(tab.id); deleting = null }) { Text("حذف") }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("لغو") } },
+        )
+    }
+}
+
+/** نوار هشدار: «الان فقط مخاطب‌های این تب دیده می‌شوند». */
+@Composable
+fun TabScopeBanner(
+    tab: TabGroup?,
+    shown: Int,
+    onShowAll: () -> Unit,
+) {
+    if (tab == null) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(onClick = onShowAll)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "فقط مخاطب‌های تب «" + tab.name + "» — " +
+                PhoneNumbers.toPersianDigits(shown.toString()) + " گفتگو",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "نمایش همه",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

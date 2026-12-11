@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -357,4 +358,71 @@ private fun dateLabel(millis: Long): String {
     return PhoneNumbers.toPersianDigits(parts.day.toString()) + " " +
         PersianDate.monthName(parts.month) + " " +
         PhoneNumbers.toPersianDigits(parts.year.toString())
+}
+
+@Composable
+fun NumberLookupCard(vm: SettingsViewModel) {
+    val report by vm.numberReport.collectAsState()
+    var query by remember { mutableStateOf("") }
+
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text("بررسی یک شماره", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "اگر مخاطبی در فهرست گفتگوها نیست، شماره‌اش را بزن تا بفهمی مسدود است، آرشیو شده، یا پیامی ندارد.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("مثلاً 09167407500") },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { vm.lookupNumber(query) }) { Text("بررسی") }
+            }
+            report?.let { r ->
+                Spacer(Modifier.height(8.dp))
+                if (!r.found) {
+                    Text(
+                        "هیچ پیامی از این شماره در پایگاه داده نیست. یک‌بار «همگام‌سازی کامل» را بزن.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    Text(
+                        "یافت شد: " + PhoneNumbers.toEnglishDigits(r.address ?: "") +
+                            " — " + PhoneNumbers.toPersianDigits(r.messageCount.toString()) + " پیام",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        "وضعیت: " + when {
+                            r.blocked && r.archived -> "مسدود و آرشیو"
+                            r.blocked -> "مسدود"
+                            r.archived -> "آرشیو"
+                            else -> "عادی"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (r.blocked) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "در تب‌ها: " + if (r.tabs.isEmpty()) "هیچ‌کدام" else r.tabs.joinToString("، "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (r.blocked) {
+                        TextButton(onClick = { vm.unblockNumber(r.query) }) { Text("رفع مسدودی") }
+                    }
+                    if (r.archived && r.threadId != null) {
+                        TextButton(onClick = { vm.unarchiveThread(r.threadId) }) { Text("خروج از آرشیو") }
+                    }
+                }
+            }
+        }
+    }
 }

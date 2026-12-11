@@ -80,6 +80,7 @@ import ir.imana.messenger.data.SettingsRepository
 import ir.imana.messenger.data.SmsRepository
 import java.util.Locale
 import ir.imana.messenger.data.db.BlockedNumber
+import ir.imana.messenger.data.db.withArchive
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.util.PhoneNumbers
 import kotlinx.coroutines.flow.Flow
@@ -179,6 +180,66 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    data class NumberReport(
+        val query: String,
+        val canonical: String,
+        val address: String?,
+        val threadId: Long?,
+        val messageCount: Int,
+        val blocked: Boolean,
+        val archived: Boolean,
+        val tabs: List<String>,
+    ) {
+        val found: Boolean get() = address != null
+    }
+
+    private val _numberReport = MutableStateFlow<NumberReport?>(null)
+    val numberReport: StateFlow<NumberReport?> = _numberReport
+
+    fun lookupNumber(raw: String) {
+        viewModelScope.launch {
+            val canonical = PhoneNumbers.canonical(raw)
+            if (canonical.isEmpty()) {
+                _numberReport.value = NumberReport(raw, canonical, null, null, 0, false, false, emptyList())
+                return@launch
+            }
+            val messageDao = locator.db.messageDao()
+            val address = messageDao.distinctAddresses()
+                .firstOrNull { PhoneNumbers.canonical(it) == canonical }
+            val threadId = address?.let { messageDao.threadIdForAddress(it) }
+            val count = address?.let { messageDao.countForAddress(it) } ?: 0
+            val blocked = locator.db.blockedDao().allOnce()
+                .any { PhoneNumbers.canonical(it.number) == canonical }
+            val archived = threadId?.let { locator.db.threadFlagDao().forThread(it)?.archived } ?: false
+            val tabs = locator.db.tabDao().tabNamesFor(threadId ?: 0L, canonical)
+            _numberReport.value = NumberReport(
+                query = raw,
+                canonical = canonical,
+                address = address,
+                threadId = threadId,
+                messageCount = count,
+                blocked = blocked,
+                archived = archived,
+                tabs = tabs,
+            )
+        }
+    }
+
+    fun unblockNumber(raw: String) {
+        viewModelScope.launch {
+            locator.db.blockedDao().delete(PhoneNumbers.canonical(raw))
+            lookupNumber(raw)
+        }
+    }
+
+    fun unarchiveThread(threadId: Long) {
+        viewModelScope.launch {
+            val current = locator.db.threadFlagDao().forThread(threadId)
+            locator.db.threadFlagDao().upsert(current.withArchive(threadId, false))
+            _numberReport.value?.let { lookupNumber(it.query) }
+        }
+    }
 
     val tabs: StateFlow<List<ir.imana.messenger.data.db.TabGroup>> =
         locator.db.tabDao().flowGroups()
@@ -912,6 +973,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
 
             SpamFilterCard(vm)
 
+            NumberLookupCard(vm)
             BlockedNumbersCard(vm)
 
             SettingCard(title = "درباره") {

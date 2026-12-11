@@ -187,6 +187,12 @@ interface MessageDao {
     @Query("SELECT DISTINCT address FROM messages")
     suspend fun distinctAddresses(): List<String>
 
+    @Query("SELECT threadId FROM messages WHERE address = :address LIMIT 1")
+    suspend fun threadIdForAddress(address: String): Long?
+
+    @Query("SELECT COUNT(*) FROM messages WHERE address = :address")
+    suspend fun countForAddress(address: String): Int
+
     @Query("SELECT * FROM messages WHERE address IN (:addresses) ORDER BY date ASC")
     fun flowByAddresses(addresses: List<String>): Flow<List<StoredMessage>>
 
@@ -286,6 +292,12 @@ interface TabDao {
 
     @Query("DELETE FROM tab_group WHERE id = :id")
     suspend fun deleteGroup(id: Long)
+
+    @Query(
+        "SELECT g.name FROM tab_group g JOIN tab_member m ON m.tabId = g.id " +
+            "WHERE (m.threadId = :threadId AND :threadId > 0) OR m.address = :address"
+    )
+    suspend fun tabNamesFor(threadId: Long, address: String): List<String>
 
     @Query("DELETE FROM tab_member WHERE tabId = :tabId")
     suspend fun clearMembers(tabId: Long)

@@ -138,8 +138,15 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val tabFilter = combine(selectedTab, tabMembers) { id, members -> id to members }
 
+    private val membership = ir.imana.messenger.data.TabMembershipService(
+        tabDao = tabDao,
+        blockedDao = blockedDao,
+        flagDao = flagDao,
+    )
+
+    // مسدود و آرشیو هم نشان داده می‌شوند؛ وگرنه مخاطبِ پنهان در فهرست انتخاب پیدا نمی‌شد.
     val pickable: StateFlow<List<Conversation>> = locator.smsRepo.conversationsFlow()
-        .map { list -> list.filter { !it.blocked } }
+        .map { list -> list.sortedWith(compareBy({ it.blocked }, { it.archived }, { -it.date })) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun selectTab(id: Long?) {
@@ -185,15 +192,9 @@ class ConversationsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val current = tabMembers.value[tabId]
             if (current != null && current.contains(conversation)) {
-                tabDao.removeMember(tabId, canonical, conversation.threadId)
+                membership.remove(tabId, conversation)
             } else {
-                tabDao.addMember(
-                    ir.imana.messenger.data.db.TabMember(
-                        tabId = tabId,
-                        address = canonical,
-                        threadId = conversation.threadId,
-                    )
-                )
+                membership.add(tabId, conversation)
             }
         }
     }
@@ -503,6 +504,11 @@ fun ConversationsScreen(
                         selected = selectedTab,
                         onSelect = { vm.selectTab(it) },
                         onCreate = { newTabOpen = true },
+                    )
+                    TabScopeBanner(
+                        tab = activeTab,
+                        shown = items.size,
+                        onShowAll = { vm.selectTab(null) },
                     )
                 }
             }
