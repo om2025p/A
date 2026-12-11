@@ -385,6 +385,7 @@ fun VideoScreen(prefs: Prefs) {
                 )
             },
             showHd = true,
+            showQuality = true,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 10.dp, bottom = 14.dp),
@@ -435,6 +436,7 @@ internal fun matchesVideo(video: VideoCard, search: app.privatemedia.browser.cor
         durationSec = SearchMatch.durationSeconds(video.duration),
         likes = SearchParser.count(video.likes),
         views = SearchParser.count(video.views),
+        quality = video.quality,
     )
 
 internal fun scoreOf(video: VideoCard, search: app.privatemedia.browser.core.SearchQuery): Int =

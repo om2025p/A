@@ -1,5 +1,6 @@
 package app.privatemedia.browser
 
+import app.privatemedia.browser.core.ColorBucket
 import app.privatemedia.browser.core.SearchMatch
 import app.privatemedia.browser.core.SearchParser
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ class SearchTest {
         seconds: Int? = null,
         likes: Int? = null,
         views: Int? = null,
+        quality: String = "",
     ): Boolean = SearchMatch.matches(
         query = SearchParser.parse(query),
         haystack = text,
@@ -28,6 +30,7 @@ class SearchTest {
         durationSec = seconds,
         likes = likes,
         views = views,
+        quality = quality,
     )
 
     @Test
@@ -122,6 +125,34 @@ class SearchTest {
         assertEquals(0, none)
         assertTrue(phrase > 0)
         assertTrue(repeat > phrase)
+    }
+
+    @Test
+    fun colorTokensParse() {
+        assertEquals(ColorBucket.RED, SearchParser.parse("color:قرمز").color)
+        assertEquals(ColorBucket.BLUE, SearchParser.parse("color:آبی").color)
+        assertEquals(ColorBucket.BLACK, SearchParser.parse("رنگ:سیاه").color)
+        assertEquals(null, SearchParser.parse("color:نامعلوم").color)
+        assertFalse(SearchParser.parse("color:قرمز").isEmpty)
+    }
+
+    @Test
+    fun qualityTokensParseAndMatch() {
+        val query = SearchParser.parse("quality:hd,fhd")
+        assertEquals(setOf("hd", "fhd"), query.qualities)
+        assertTrue(match("quality:hd", "x", quality = "HD"))
+        assertTrue(match("quality:fhd", "x", quality = "FHD"))
+        assertFalse(match("quality:4k", "x", quality = "FHD"))
+        assertFalse(match("quality:hd", "x", quality = ""))
+    }
+
+    @Test
+    fun durationRangeCombinesWithWords() {
+        val query = SearchParser.parse("ایرانی dur:>3m")
+        assertEquals(listOf("ایرانی"), query.terms)
+        assertEquals(180, query.minDurationSec)
+        assertTrue(match("dur:<60", "x", seconds = 45))
+        assertFalse(match("dur:<60", "x", seconds = 75))
     }
 
     @Test

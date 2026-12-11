@@ -119,7 +119,12 @@ class GlobalSearch<T>(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
-    fun start(fetch: suspend (page: Int) -> List<T>, match: (T) -> Boolean, fromPage: Int = 1) {
+    fun start(
+        fetch: suspend (page: Int) -> List<T>,
+        match: (T) -> Boolean,
+        fromPage: Int = 1,
+        pages: Int = maxPages,
+    ) {
         cancel()
         if (fromPage <= 1) {
             results = emptyList()
@@ -133,7 +138,7 @@ class GlobalSearch<T>(
         val base = if (fromPage <= 1) 0 else scanned
         job = scope.launch {
             try {
-                val result = Crawler.run(maxPages, fromPage, workers, fetch, match) { p, s, hits ->
+                val result = Crawler.run(pages, fromPage, workers, fetch, match) { p, s, hits ->
                     page = p
                     scanned = base + s
                     if (hits.isNotEmpty()) results = (results + hits).distinctBy(keyOf)

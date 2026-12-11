@@ -12,6 +12,8 @@ import java.text.Normalizer
  *   hd:             only videos marked HD
  *   dur:>3m         longer than 3 minutes (s = seconds, m = minutes)
  *   dur:<90         shorter than 90 seconds
+ *   quality:hd,fhd  videos of these qualities
+ *   color:قرمز      photos whose dominant colour is that bucket
  */
 data class SearchQuery(
     val terms: List<String> = emptyList(),
@@ -23,11 +25,13 @@ data class SearchQuery(
     val maxDurationSec: Int? = null,
     val minLikes: Int? = null,
     val minViews: Int? = null,
+    val qualities: Set<String> = emptySet(),
+    val color: ColorBucket? = null,
 ) {
     val isEmpty: Boolean
         get() = terms.isEmpty() && excluded.isEmpty() && !onlyStarred && !onlySaved &&
             !hdOnly && minDurationSec == null && maxDurationSec == null &&
-            minLikes == null && minViews == null
+            minLikes == null && minViews == null && qualities.isEmpty() && color == null
 }
 
 object SearchParser {
@@ -41,6 +45,8 @@ object SearchParser {
         var max: Int? = null
         var minLikes: Int? = null
         var minViews: Int? = null
+        var color: ColorBucket? = null
+        val qualities = mutableSetOf<String>()
         val terms = mutableListOf<String>()
         val excluded = mutableListOf<String>()
 
@@ -50,6 +56,15 @@ object SearchParser {
                 lower == "star:" || lower == "★" -> starred = true
                 lower == "saved:" || lower == "🔖" -> saved = true
                 lower == "hd:" -> hd = true
+                lower.startsWith("quality:") || lower.startsWith("q:") -> {
+                    lower.substringAfter(':').split(',').forEach { q ->
+                        val clean = normalize(q)
+                        if (clean.isNotBlank()) qualities += clean
+                    }
+                }
+                lower.startsWith("color:") || lower.startsWith("رنگ:") -> {
+                    ColorBucket.parse(lower.substringAfter(':'))?.let { color = it }
+                }
                 lower.startsWith("likes:") || lower.startsWith("views:") -> {
                     val value = count(lower.substringAfter(':'))
                     if (lower.startsWith("likes:")) minLikes = value else minViews = value
@@ -77,6 +92,8 @@ object SearchParser {
             maxDurationSec = max,
             minLikes = minLikes,
             minViews = minViews,
+            qualities = qualities,
+            color = color,
         )
     }
 
@@ -187,6 +204,7 @@ object SearchMatch {
         durationSec: Int? = null,
         likes: Int? = null,
         views: Int? = null,
+        quality: String = "",
     ): Boolean {
         if (query.isEmpty) return true
         if (query.onlyStarred && !starred) return false
@@ -196,6 +214,10 @@ object SearchMatch {
         query.maxDurationSec?.let { max -> if (durationSec == null || durationSec > max) return false }
         query.minLikes?.let { min -> if (likes == null || likes < min) return false }
         query.minViews?.let { min -> if (views == null || views < min) return false }
+        if (query.qualities.isNotEmpty()) {
+            val label = SearchParser.normalize(quality)
+            if (query.qualities.none { label.contains(it) }) return false
+        }
 
         val text = SearchParser.normalize(haystack)
         if (query.terms.any { !text.contains(it) }) return false

@@ -169,6 +169,12 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - `search/SearchService` سرویس Foreground نوع `dataSync` است: نوتیفیکیشن پیشرفت را هر ثانیه به‌روز می‌کند و اکشن «توقف» دارد؛ با پایان یا لغو کرال، `stopService` صدا زده می‌شود.
 - UI فقط `start(fetch, match)` را صدا می‌زند؛ `fetch` هر بار از کنترلر فعلی صفحه تزریق می‌شود تا تسک به Activity قدیمی گره نخورد.
 
+## ۵٫۱۶. جستجوی رنگ و کیفیت
+- `core/ColorIndex`: برای هر عکس، `thumbUrl` یک نسخهٔ ۱۲۰ پیکسلی از CDN تصویر سایت می‌سازد (`i0.wp.com/<host><encodedPath>?resize=120,120`)، `BitmapFactory` آن را دیکود می‌کند و هیستوگرام Hue (۳۶ خانه، وزن s×v) سبد غالب را می‌دهد. کش `HashMap` + فایل JSON.
+- `ColorIndex.annotate` هر صفحه را با `Semaphore(6)` تحلیل می‌کند؛ `fetchForSearch` در گالری قبل از `match` آن را صدا می‌زند، پس `matches` فقط کش را می‌خواند.
+- بودجه: `COLOR_PAGES = 5` (~۶۰۰ عکس در هر دور) چون تحلیل رنگ به دانلود بندانگشتی نیاز دارد؛ «ادامه» از صفحهٔ بعد می‌خواند.
+- کیفیت ویدیو از `quality:` در `SearchQuery.qualities` می‌آید و روی رشتهٔ کیفیت کارت (`HD`/`FHD`) تطبیق داده می‌شود.
+
 ## ۶. حافظه
 
 | منبع | سقف |

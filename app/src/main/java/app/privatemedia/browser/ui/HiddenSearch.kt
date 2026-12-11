@@ -4,7 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import app.privatemedia.browser.core.ColorBucket
 import app.privatemedia.browser.core.Jalali
 
 /**
@@ -62,6 +67,8 @@ fun HiddenSearch(
     onStop: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null,
     showHd: Boolean = false,
+    showQuality: Boolean = false,
+    showColors: Boolean = false,
     placeholder: String = "جستجوی سراسری در آرشیو",
     modifier: Modifier = Modifier,
 ) {
@@ -176,9 +183,26 @@ fun HiddenSearch(
                     ToggleChip("دیدن در آینده", "saved:", query, onQueryChange)
                     if (showHd) ToggleChip("HD", "hd:", query, onQueryChange)
                 }
+                if (showQuality) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ToggleChip("HD", "quality:hd", query, onQueryChange)
+                        ToggleChip("FHD", "quality:fhd", query, onQueryChange)
+                        ToggleChip("4K", "quality:4k", query, onQueryChange)
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToggleChip("بیش از ۳ دقیقه", "dur:>3m", query, onQueryChange)
                     ToggleChip("کمتر از ۱ دقیقه", "dur:<60", query, onQueryChange)
+                }
+                if (showColors) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        ColorBucket.entries.forEach { bucket ->
+                            ColorChip(bucket, query, onQueryChange)
+                        }
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToggleChip("پرطرفدار", "likes:>50", query, onQueryChange)
@@ -186,12 +210,12 @@ fun HiddenSearch(
                 }
 
                 Text(
-                    "چند کلمه: همه باید باشند · \"عبارت دقیق\" · -کلمه برای حذف · dur:>90 · likes:>50 · views:>1000",
+                    "چند کلمه: همه باید باشند · \"عبارت دقیق\" · -کلمه برای حذف · dur:>90 · quality:fhd · color:قرمز · likes:>50 · views:>1000",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "تایپ کنید و «جستجو» را بزنید؛ جستجو با هر حرف شروع نمی‌شود. جستجو کل آرشیو را با ۶ اتصال موازی می‌خواند. هر وقت نتیجه کافی داشتید «توقف» را بزنید.",
+                    "تایپ کنید و «جستجو» را بزنید؛ جستجو با هر حرف شروع نمی‌شود. جستجوی رنگ، رنگ غالب هر عکس را از بندانگشتی حساب می‌کند و برای همین هر دور ۶۰۰ عکس اخیر را می‌بیند؛ برای ادامه «ادامه جستجو» را بزنید. نتیجه‌ها ذخیره می‌شوند و بار بعد سریع‌تر است.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -235,6 +259,25 @@ private fun ToggleChip(label: String, token: String, query: String, onChange: (S
         selected = active,
         onClick = { onChange(toggleToken(query, token)) },
         label = { Text(label) },
+    )
+}
+
+@Composable
+private fun ColorChip(bucket: ColorBucket, query: String, onChange: (String) -> Unit) {
+    val token = "color:${bucket.label}"
+    val active = query.split(' ').any { it.trim() == token }
+    FilterChip(
+        selected = active,
+        onClick = {
+            val parts = query.split(' ').filter { it.isNotBlank() && !it.startsWith("color:") }.toMutableList()
+            onChange((if (active) parts else parts + token).joinToString(" "))
+        },
+        label = { Text(bucket.label) },
+        leadingIcon = {
+            Canvas(Modifier.size(12.dp)) {
+                drawCircle(Color(bucket.swatch))
+            }
+        },
     )
 }
 

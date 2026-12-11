@@ -41,3 +41,11 @@
 - `GlobalSearch` حالا scope اختصاصی دارد و `start(fetch, match, fromPage)` می‌گیرد؛ `query` را هم نگه می‌دارد تا بازگشت به صفحه ری‌استارت نکند.
 - مجوزها: FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS (در MainActivity).
 - اگر پروسه کشته شود، کرال/نتایج از دست می‌رود (بدون persistence).
+
+## 1.16.0 (vc 18) — رنگ، مدت، کیفیت
+- `core/ColorIndex`: رنگ غالب از بندانگشتی CDN (`i0.wp.com/<host><encodedPath>?resize=120,120`). مهم: مسیر باید با HttpUrl ساخته شود تا `%XX` فارسی حفظ شود و `%` دوباره کد نشود.
+- تحلیل: هیستوگرام ۳۶ خانه Hue با وزن s*v؛ اگر پیکسل رنگی < ۲۵٪ → سیاه/سفید/خاکستری. سبد نارنجی پوست را جذب می‌کند.
+- کش: `filesDir/color_index.json`، ذخیره هر ۴۰ مورد.
+- بودجه: `COLOR_PAGES = 5` (~۶۰۰ عکس هر دور) چون هر عکس یک دانلود ۳–۱۱KB لازم دارد.
+- `SearchQuery.qualities` (`quality:hd,fhd,4k`) و `color` (`color:قرمز`/`رنگ:آبی`).
+- تست: ColorIndexTest ۴ + SearchTest ۳ تازه → ۷۹ کل.

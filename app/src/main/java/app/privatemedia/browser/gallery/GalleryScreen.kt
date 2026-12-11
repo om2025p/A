@@ -60,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
+import app.privatemedia.browser.core.ColorIndex
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.MediaUrlRewriter
 import app.privatemedia.browser.core.PageMemory
@@ -238,7 +239,11 @@ fun GalleryScreen(prefs: Prefs) {
         // Returning to this screen with a crawl still running must not restart it.
         if (global.query == activeQuery) return@LaunchedEffect
         global.query = activeQuery
-        global.start(fetch = { page -> controller.fetchPage(page) }, match = { item -> matches(item, search) })
+        global.start(
+            fetch = { page -> fetchForSearch(page, controller, search) },
+            match = { item -> matches(item, search) },
+            pages = if (search.color != null) COLOR_PAGES else 2000,
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -377,8 +382,9 @@ fun GalleryScreen(prefs: Prefs) {
             onSearch = {
                 if (query == activeQuery && global.query == query) {
                     global.start(
-                        fetch = { page -> controller.fetchPage(page) },
+                        fetch = { page -> fetchForSearch(page, controller, search) },
                         match = { item -> matches(item, search) },
+                        pages = if (search.color != null) COLOR_PAGES else 2000,
                     )
                 }
                 activeQuery = query
@@ -391,9 +397,10 @@ fun GalleryScreen(prefs: Prefs) {
             onStop = { global.cancel() },
             onMore = {
                 global.start(
-                    fetch = { page -> controller.fetchPage(page) },
+                    fetch = { page -> fetchForSearch(page, controller, search) },
                     match = { item -> matches(item, search) },
                     fromPage = global.page + 1,
+                    pages = if (search.color != null) COLOR_PAGES else 2000,
                 )
             },
             modifier = Modifier
@@ -420,8 +427,9 @@ fun GalleryScreen(prefs: Prefs) {
 internal fun haystack(item: PhotoItem): String =
     SearchMatch.humanize(item.permalink) + " " + SearchMatch.humanize(item.url) + " " + item.timeAgo
 
-internal fun matches(item: PhotoItem, search: app.privatemedia.browser.core.SearchQuery): Boolean =
-    SearchMatch.matches(
+internal fun matches(item: PhotoItem, search: app.privatemedia.browser.core.SearchQuery): Boolean {
+    search.color?.let { wanted -> if (ColorIndex.cached(item.id) != wanted) return false }
+    return SearchMatch.matches(
         query = search,
         haystack = haystack(item),
         starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
@@ -429,9 +437,23 @@ internal fun matches(item: PhotoItem, search: app.privatemedia.browser.core.Sear
         likes = item.likes,
         views = item.views,
     )
+}
 
 internal fun scoreOf(item: PhotoItem, search: app.privatemedia.browser.core.SearchQuery): Int =
     SearchMatch.score(haystack(item), search)
+
+/** Colour search has to look at pixels, so each run covers a bounded slice of the archive. */
+internal const val COLOR_PAGES = 5
+
+internal suspend fun fetchForSearch(
+    page: Int,
+    controller: GalleryController,
+    search: app.privatemedia.browser.core.SearchQuery,
+): List<PhotoItem> {
+    val items = controller.fetchPage(page)
+    if (search.color != null) ColorIndex.annotate(items.map { it.id to it.url })
+    return items
+}
 
 internal fun PhotoItem.pageUrl(): String = permalink.ifBlank { url }
 

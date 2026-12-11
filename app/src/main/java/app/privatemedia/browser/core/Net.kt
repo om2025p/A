@@ -49,6 +49,14 @@ object Net {
         }
     }
 
+    suspend fun bytes(url: String): ByteArray = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
+            response.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
     suspend fun getOrNull(url: String): String? = try {
         get(url)
     } catch (e: Exception) {

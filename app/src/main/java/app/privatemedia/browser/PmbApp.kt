@@ -3,6 +3,7 @@ package app.privatemedia.browser
 import android.app.Application
 import app.privatemedia.browser.core.AdBlockEngine
 import app.privatemedia.browser.core.BlockStats
+import app.privatemedia.browser.core.ColorIndex
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Net
 import app.privatemedia.browser.core.PageMemory
@@ -35,6 +36,7 @@ class PmbApp : Application(), SingletonImageLoader.Factory {
         PageMemory.migrateLegacy(Sites.activeId)
         ScrollStore.init(this)
         SearchHub.init(this)
+        ColorIndex.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
