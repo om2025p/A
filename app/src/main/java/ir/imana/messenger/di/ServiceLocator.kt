@@ -24,7 +24,7 @@ object ServiceLocator {
     val settings: SettingsRepository by lazy { SettingsRepository(appContext) }
     val contacts: ContactsRepository by lazy { ContactsRepository(appContext, db.contactNameDao()) }
     val smsRepo: SmsRepository by lazy {
-        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.messageDao(), SmsSync(appContext, db.messageDao()), appScope)
+        SmsRepository(appContext, contacts, db.outboxDao(), db.threadFlagDao(), db.blockedDao(), db.messageDao(), db.trashDao(), SmsSync(appContext, db.messageDao()), appScope)
     }
     val spamBlocker: SpamBlocker by lazy { SpamBlocker(appContext, db, settings, smsRepo) }
     val sender: SmsSender by lazy { SmsSender(appContext) }

@@ -184,6 +184,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE address = :address ORDER BY date ASC")
     suspend fun byAddressOnce(address: String): List<StoredMessage>
 
+    @Query("SELECT * FROM messages WHERE id = :id")
+    suspend fun byId(id: Long): StoredMessage?
+
     @Query("SELECT DISTINCT address FROM messages")
     suspend fun distinctAddresses(): List<String>
 
@@ -310,4 +313,28 @@ interface TabDao {
 
     @Query("SELECT IFNULL(MAX(position), -1) FROM tab_group")
     suspend fun maxPosition(): Int
+}
+
+@Dao
+interface TrashDao {
+    @Insert
+    suspend fun insert(entry: TrashEntry): Long
+
+    @Insert
+    suspend fun insertAll(entries: List<TrashEntry>)
+
+    @Query("SELECT * FROM trash ORDER BY deletedAt DESC")
+    fun flowAll(): Flow<List<TrashEntry>>
+
+    @Query("SELECT * FROM trash ORDER BY deletedAt DESC")
+    suspend fun allOnce(): List<TrashEntry>
+
+    @Query("SELECT * FROM trash WHERE id = :id")
+    suspend fun byId(id: Long): TrashEntry?
+
+    @Query("DELETE FROM trash WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM trash")
+    suspend fun clear()
 }

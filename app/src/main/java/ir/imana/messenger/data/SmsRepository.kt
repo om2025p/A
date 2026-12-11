@@ -13,6 +13,8 @@ import ir.imana.messenger.data.db.OutboxMessage
 import ir.imana.messenger.data.db.StoredMessage
 import ir.imana.messenger.data.db.ThreadFlagDao
 import ir.imana.messenger.data.db.ThreadSummary
+import ir.imana.messenger.data.db.TrashDao
+import ir.imana.messenger.data.db.TrashEntry
 import ir.imana.messenger.data.model.Conversation
 import ir.imana.messenger.data.model.Message
 import ir.imana.messenger.data.model.MessageHit
@@ -40,6 +42,7 @@ class SmsRepository(
     private val threadFlagDao: ThreadFlagDao,
     private val blockedDao: BlockedDao,
     private val messageDao: MessageDao,
+    private val trashDao: TrashDao,
     private val sync: SmsSync,
     private val scope: CoroutineScope,
 ) {
@@ -545,6 +548,10 @@ class SmsRepository(
 
     suspend fun deleteMessage(id: Long) = withContext(io) {
         try {
+            messageDao.byId(id)?.let { trashDao.insert(it.toTrash()) }
+        } catch (_: Throwable) {
+        }
+        try {
             resolver.delete(Telephony.Sms.CONTENT_URI, Telephony.Sms._ID + " = ?", arrayOf(id.toString()))
         } catch (_: Throwable) {
         }
@@ -556,6 +563,11 @@ class SmsRepository(
     }
 
     suspend fun deleteThread(threadId: Long) = withContext(io) {
+        try {
+            val rows = messageDao.byThreadOnce(threadId)
+            if (rows.isNotEmpty()) trashDao.insertAll(rows.map { it.toTrash() })
+        } catch (_: Throwable) {
+        }
         try {
             resolver.delete(
                 Telephony.Sms.CONTENT_URI,
@@ -569,6 +581,20 @@ class SmsRepository(
         } catch (_: Throwable) {
         }
         refresh()
+    }
+
+    suspend fun restoreTrash(entryId: Long) = withContext(io) {
+        val entry = trashDao.byId(entryId) ?: return@withContext
+        try {
+            messageDao.insertAll(listOf(entry.toStored()))
+        } catch (_: Throwable) {
+        }
+        trashDao.delete(entryId)
+        refresh()
+    }
+
+    suspend fun emptyTrash() = withContext(io) {
+        trashDao.clear()
     }
 
     suspend fun insertOutgoing(
@@ -668,3 +694,30 @@ class SmsRepository(
         return blockedDao.allOnce().any { PhoneNumbers.sameNumber(it.number, canonical) }
     }
 }
+
+/** پیام پیش از حذف در سطل آشغال نگه داشته می‌شود. */
+fun StoredMessage.toTrash(): TrashEntry = TrashEntry(
+    messageId = id,
+    threadId = threadId,
+    address = address,
+    body = body,
+    bodyNorm = bodyNorm,
+    date = date,
+    isIncoming = isIncoming,
+    read = read,
+    failed = failed,
+    subscriptionId = subscriptionId,
+)
+
+fun TrashEntry.toStored(): StoredMessage = StoredMessage(
+    id = messageId,
+    threadId = threadId,
+    address = address,
+    body = body,
+    bodyNorm = bodyNorm,
+    date = date,
+    isIncoming = isIncoming,
+    read = read,
+    failed = failed,
+    subscriptionId = subscriptionId,
+)

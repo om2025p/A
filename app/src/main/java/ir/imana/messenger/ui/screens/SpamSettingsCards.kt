@@ -426,3 +426,92 @@ fun NumberLookupCard(vm: SettingsViewModel) {
         }
     }
 }
+
+@Composable
+fun TrashCard(vm: SettingsViewModel) {
+    val trash by vm.trash.collectAsState()
+    var confirmEmpty by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("سطل آشغال پیام‌ها", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(
+                    PhoneNumbers.toPersianDigits(trash.size.toString()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "پیام و گفتگویی که پاک می‌کنی، اول اینجا می‌آید و تا خالی نکردن سطل قابل بازگردانی است.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (trash.isEmpty()) {
+                Text(
+                    "سطل خالی است.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "بستن فهرست" else "دیدن پیام‌ها")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { confirmEmpty = true }) { Text("خالی کردن سطل") }
+                }
+                if (expanded) {
+                    Column(Modifier.heightIn(max = 320.dp)) {
+                        LazyColumn {
+                            items(trash, key = { it.id }) { entry ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            entry.body.ifBlank { "(بدون متن)" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 2,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            PhoneNumbers.toEnglishDigits(entry.address),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    TextButton(onClick = { vm.restoreTrash(entry.id) }) { Text("بازگردانی") }
+                                    TextButton(onClick = { vm.deleteTrash(entry.id) }) {
+                                        Text("حذف", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmEmpty) {
+        AlertDialog(
+            onDismissRequest = { confirmEmpty = false },
+            title = { Text("خالی کردن سطل آشغال") },
+            text = { Text("همهٔ پیام‌های داخل سطل برای همیشه پاک می‌شوند. مطمئنی؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.emptyTrash()
+                    confirmEmpty = false
+                }) { Text("خالی کن", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEmpty = false }) { Text("بی‌خیال") }
+            },
+        )
+    }
+}

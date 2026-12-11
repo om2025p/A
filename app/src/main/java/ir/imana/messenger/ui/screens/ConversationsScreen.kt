@@ -374,9 +374,14 @@ fun ConversationsScreen(
 
     val today = remember { PersianDate.today() }
     val yesterday = remember { PersianDate.yesterday() }
-    // گروهِ جدیدترین پیام همیشه باز است، وگرنه گفتگوی تازه داخل گروه بسته گم می‌شود.
     val effectiveExpanded = remember(expandedNodes, items) {
-        expandedNodes + autoExpandKeys(items) { PersianDate.parts(it) }
+        if (expandedNodes.isEmpty() && items.isNotEmpty()) {
+            val newest = items.maxByOrNull { it.date }?.let { PersianDate.parts(it.date) }
+            if (newest != null) setOf("y" + newest.year, "m" + newest.year + "-" + newest.month)
+            else expandedNodes
+        } else {
+            expandedNodes
+        }
     }
     val grouped = remember(items, groupingMode, effectiveExpanded, query, today, yesterday) {
         val useTree = groupingMode == "tree" && query.isBlank()
@@ -505,29 +510,6 @@ fun ConversationsScreen(
                         shown = items.size,
                         onShowAll = { vm.selectTab(null) },
                     )
-                    val hiddenRows = items.size - visibleRows
-                    if (groupingMode == "tree" && query.isBlank() && hiddenRows > 0) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { vm.expandAll(items) }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                PhoneNumbers.toPersianDigits(hiddenRows.toString()) +
-                                    " گفتگو در گروه‌های بستهٔ تاریخ است",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "باز کردن همه",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
                 }
             }
         },
@@ -808,7 +790,7 @@ fun ConversationsScreen(
         AssignTabsDialog(
             title = conversation.title,
             tabs = tabs,
-            isMember = { tabId -> vm.isMember(tabId, conversation) },
+            isMember = { tabId -> tabMembers[tabId]?.contains(conversation) ?: false },
             onToggle = { tabId -> vm.toggleMember(tabId, conversation) },
             onCreateTab = {
                 assignTo = null

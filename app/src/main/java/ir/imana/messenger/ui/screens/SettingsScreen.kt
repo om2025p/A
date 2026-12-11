@@ -178,6 +178,22 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val tariff: StateFlow<Int> = locator.settings.smsTariff
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+    val trash: StateFlow<List<ir.imana.messenger.data.db.TrashEntry>> =
+        locator.db.trashDao().flowAll()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun restoreTrash(id: Long) {
+        viewModelScope.launch { locator.smsRepo.restoreTrash(id) }
+    }
+
+    fun deleteTrash(id: Long) {
+        viewModelScope.launch { locator.db.trashDao().delete(id) }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch { locator.smsRepo.emptyTrash() }
+    }
+
     val blocked: StateFlow<List<BlockedNumber>> = locator.db.blockedDao().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -973,6 +989,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
 
             SpamFilterCard(vm)
 
+            TrashCard(vm)
             NumberLookupCard(vm)
             BlockedNumbersCard(vm)
 

@@ -128,3 +128,20 @@ data class TabCount(
     val tabId: Long,
     val total: Int,
 )
+
+/** پیام حذف‌شده؛ تا وقتی کاربر سطل را خالی نکند قابل بازگردانی است. */
+@Entity(tableName = "trash")
+data class TrashEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val messageId: Long,
+    val threadId: Long,
+    val address: String,
+    val body: String,
+    val bodyNorm: String,
+    val date: Long,
+    val isIncoming: Boolean,
+    val read: Boolean,
+    val failed: Boolean,
+    val subscriptionId: Int,
+    val deletedAt: Long = System.currentTimeMillis(),
+)

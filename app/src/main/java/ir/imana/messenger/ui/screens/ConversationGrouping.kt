@@ -115,13 +115,3 @@ fun treeItems(
     }
     return out
 }
-
-/**
- * کلیدهای سال/ماهِ جدیدترین گفتگو. همیشه باز نگه داشته می‌شوند تا گفتگوی تازه
- * داخل گروه بسته پنهان نشود.
- */
-fun autoExpandKeys(conversations: List<Conversation>, partsOf: (Long) -> DateParts): Set<String> {
-    val newest = conversations.maxByOrNull { it.date } ?: return emptySet()
-    val parts = partsOf(newest.date)
-    return setOf("y" + parts.year, "m" + parts.year + "-" + parts.month)
-}

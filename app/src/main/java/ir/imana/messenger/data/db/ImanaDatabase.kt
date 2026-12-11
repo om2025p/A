@@ -17,8 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StoredMessage::class,
         TabGroup::class,
         TabMember::class,
+        TrashEntry::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class ImanaDatabase : RoomDatabase() {
@@ -28,6 +29,8 @@ abstract class ImanaDatabase : RoomDatabase() {
     abstract fun contactNameDao(): ContactNameDao
     abstract fun messageDao(): MessageDao
     abstract fun tabDao(): TabDao
+
+    abstract fun trashDao(): TrashDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -131,6 +134,20 @@ abstract class ImanaDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `trash` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`messageId` INTEGER NOT NULL, `threadId` INTEGER NOT NULL, " +
+                        "`address` TEXT NOT NULL, `body` TEXT NOT NULL, `bodyNorm` TEXT NOT NULL, " +
+                        "`date` INTEGER NOT NULL, `isIncoming` INTEGER NOT NULL, " +
+                        "`read` INTEGER NOT NULL, `failed` INTEGER NOT NULL, " +
+                        "`subscriptionId` INTEGER NOT NULL, `deletedAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: ImanaDatabase? = null
 
@@ -140,7 +157,7 @@ abstract class ImanaDatabase : RoomDatabase() {
                     context.applicationContext,
                     ImanaDatabase::class.java,
                     "imana.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { instance = it }
             }
     }
 }
