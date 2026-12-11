@@ -1,6 +1,11 @@
 package ir.imana.messenger.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -142,14 +147,14 @@ fun NewTabDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     )
 }
 
-/** انتخاب مخاطب‌های یک تب از فهرست همهٔ گفتگوها. */
+/** محتوای انتخاب مخاطب: کل ردیف کلیک‌پذیر است، نه فقط مربع تیک. */
 @Composable
-fun AddMembersDialog(
+fun MembersPickerContent(
     tabName: String,
     conversations: List<Conversation>,
-    members: (Conversation) -> Boolean,
+    isMember: (Conversation) -> Boolean,
     onToggle: (Conversation) -> Unit,
-    onDismiss: () -> Unit,
+    onClose: () -> Unit,
 ) {
     var q by remember { mutableStateOf("") }
     val filtered = remember(conversations, q) {
@@ -160,59 +165,105 @@ fun AddMembersDialog(
                 PhoneNumbers.toEnglishDigits(it.address).contains(PhoneNumbers.toEnglishDigits(needle))
         }
     }
+    val chosen = conversations.count { isMember(it) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("افزودن مخاطب به «" + tabName + "»") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = q,
-                    onValueChange = { q = it },
-                    singleLine = true,
-                    placeholder = { Text("جستجوی نام یا شماره") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (filtered.isEmpty()) {
-                    Text(
-                        "گفتگویی پیدا نشد.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
-                        items(filtered, key = { it.threadId.toString() + it.address }) { c ->
-                            val checked = members(c)
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(checked = checked, onCheckedChange = { onToggle(c) })
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        c.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (c.displayName != null) {
-                                        Text(
-                                            PhoneNumbers.toEnglishDigits(c.address),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                            HorizontalDivider()
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            "افزودن مخاطب به «" + tabName + "»",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+        )
+        OutlinedTextField(
+            value = q,
+            onValueChange = { q = it },
+            singleLine = true,
+            placeholder = { Text("جستجوی نام یا شماره") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+        )
+        if (filtered.isEmpty()) {
+            Text(
+                "گفتگویی پیدا نشد.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(18.dp),
+            )
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                items(filtered, key = { it.threadId.toString() + "|" + it.address }) { c ->
+                    val checked = isMember(c)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggle(c) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                c.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                PhoneNumbers.toEnglishDigits(c.address),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
+                    HorizontalDivider()
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } },
-    )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (chosen > 0) PhoneNumbers.toPersianDigits(chosen.toString()) + " مخاطب در این تب"
+                else "روی هر مخاطب بزن تا اضافه شود",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onClose) { Text("تمام") }
+        }
+    }
+}
+
+/** انتخاب مخاطب‌های یک تب از فهرست همهٔ گفتگوها (تمام‌صفحه). */
+@Composable
+fun AddMembersDialog(
+    tabName: String,
+    conversations: List<Conversation>,
+    members: (Conversation) -> Boolean,
+    onToggle: (Conversation) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 560.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            MembersPickerContent(
+                tabName = tabName,
+                conversations = conversations,
+                isMember = members,
+                onToggle = onToggle,
+                onClose = onDismiss,
+            )
+        }
+    }
 }
 
 /** منوی «افزودن به تب…» برای یک مخاطب. */
@@ -239,10 +290,13 @@ fun AssignTabsDialog(
                 }
                 tabs.forEach { tab ->
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggle(tab.id) }
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = isMember(tab.id), onCheckedChange = { onToggle(tab.id) })
+                        Checkbox(checked = isMember(tab.id), onCheckedChange = null)
                         Text(tab.name, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
