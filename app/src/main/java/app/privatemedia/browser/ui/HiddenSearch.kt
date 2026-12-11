@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +60,7 @@ fun HiddenSearch(
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
     resultCount: Int,
+    pending: Boolean = false,
     totalCount: Int? = null,
     scanning: Boolean = false,
     scannedPages: Int = 0,
@@ -106,10 +108,14 @@ fun HiddenSearch(
                         Icon(Icons.Default.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                         Text(
                             buildString {
-                                append(digits(resultCount.toString()))
-                                append(" نتیجه")
-                                if (scanning) append(" · ص ${digits(scannedPages.toString())}")
-                                else totalCount?.let { append(" از ${digits(it.toString())}") }
+                                if (pending) {
+                                    append("«جستجو» را بزنید")
+                                } else {
+                                    append(digits(resultCount.toString()))
+                                    append(" نتیجه")
+                                    if (scanning) append(" · ص ${digits(scannedPages.toString())}")
+                                    else totalCount?.let { append(" از ${digits(it.toString())}") }
+                                }
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
@@ -141,6 +147,7 @@ fun HiddenSearch(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -178,6 +185,21 @@ fun HiddenSearch(
                     ) { Text("جستجو") }
                 }
 
+                if (showColors) {
+                    Text(
+                        "رنگ غالب عکس:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        ColorBucket.entries.forEach { bucket ->
+                            ColorChip(bucket, query, onQueryChange)
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToggleChip("ستاره‌دار", "star:", query, onQueryChange)
                     ToggleChip("دیدن در آینده", "saved:", query, onQueryChange)
@@ -193,16 +215,6 @@ fun HiddenSearch(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToggleChip("بیش از ۳ دقیقه", "dur:>3m", query, onQueryChange)
                     ToggleChip("کمتر از ۱ دقیقه", "dur:<60", query, onQueryChange)
-                }
-                if (showColors) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    ) {
-                        ColorBucket.entries.forEach { bucket ->
-                            ColorChip(bucket, query, onQueryChange)
-                        }
-                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToggleChip("پرطرفدار", "likes:>50", query, onQueryChange)

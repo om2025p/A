@@ -49,3 +49,8 @@
 - بودجه: `COLOR_PAGES = 5` (~۶۰۰ عکس هر دور) چون هر عکس یک دانلود ۳–۱۱KB لازم دارد.
 - `SearchQuery.qualities` (`quality:hd,fhd,4k`) و `color` (`color:قرمز`/`رنگ:آبی`).
 - تست: ColorIndexTest ۴ + SearchTest ۳ تازه → ۷۹ کل.
+
+## 1.16.1 (vc 19) — ردیف رنگ‌ها
+- باگ: `HiddenSearch` در گالری `showColors` نمی‌گرفت؛ ردیف رنگ ساخته نمی‌شد. حالا `showColors = true`.
+- شیت جستجو `verticalScroll` دارد؛ ردیف‌های زیاد روی صفحهٔ کوچک بریده نمی‌شوند.
+- پارامتر `pending` به `HiddenSearch`: وقتی `query != activeQuery`، قرص می‌گوید «جستجو را بزنید».

@@ -390,11 +390,13 @@ fun GalleryScreen(prefs: Prefs) {
                 activeQuery = query
             },
             resultCount = visible.size,
+            pending = query != activeQuery,
             scanning = global.running,
             scannedPages = global.page,
             scannedItems = global.scanned,
             complete = global.complete,
             onStop = { global.cancel() },
+            showColors = true,
             onMore = {
                 global.start(
                     fetch = { page -> fetchForSearch(page, controller, search) },

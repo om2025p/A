@@ -372,6 +372,7 @@ fun VideoScreen(prefs: Prefs) {
                 activeQuery = query
             },
             resultCount = visible.size,
+            pending = query != activeQuery,
             scanning = global.running,
             scannedPages = global.page,
             scannedItems = global.scanned,
