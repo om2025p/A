@@ -52,7 +52,7 @@ object ColorIndex {
     private const val THUMB = "https://i0.wp.com/"
     private const val SAVE_EVERY = 40
 
-    private val cache = HashMap<Long, ColorBucket>()
+    private val cache = HashMap<String, ColorBucket>()
     private val lock = Any()
     private var file: File? = null
     private var pending = 0
@@ -62,25 +62,32 @@ object ColorIndex {
         load()
     }
 
-    fun cached(id: Long): ColorBucket? = synchronized(lock) { cache[id] }
+    fun cached(key: String): ColorBucket? = synchronized(lock) { cache[key] }
+
+    fun photoKey(id: Long): String = "p" + id
+
+    fun videoKey(url: String): String = "v" + url
 
     fun size(): Int = synchronized(lock) { cache.size }
 
     private val gate = Semaphore(6)
 
-    /** Classifies a whole page, at most six thumbnails in flight. Cached ids return at once. */
-    suspend fun annotate(items: List<Pair<Long, String>>) = coroutineScope {
-        items.map { (id, url) ->
-            async { gate.withPermit { analyze(id, url) } }
+    /** Classifies a whole page, at most six thumbnails in flight. Cached keys return at once. */
+    suspend fun annotate(items: List<Pair<String, String>>) = coroutineScope {
+        items.map { (key, url) ->
+            async { gate.withPermit { analyze(key, url) } }
         }.awaitAll()
     }
 
-    suspend fun analyze(id: Long, url: String): ColorBucket? {
-        cached(id)?.let { return it }
-        val bytes = runCatching { Net.bytes(thumbUrl(url)) }.getOrNull() ?: return null
+    suspend fun analyze(key: String, imageUrl: String): ColorBucket? {
+        cached(key)?.let { return it }
+        if (imageUrl.isBlank()) return null
+        val bytes = runCatching { Net.bytes(thumbUrl(imageUrl)) }.getOrNull()
+            ?: runCatching { Net.bytes(imageUrl) }.getOrNull()
+            ?: return null
         val bucket = runCatching { classifyBytes(bytes) }.getOrNull() ?: return null
         synchronized(lock) {
-            cache[id] = bucket
+            cache[key] = bucket
             if (++pending >= SAVE_EVERY) saveLocked()
         }
         return bucket
@@ -173,9 +180,8 @@ object ColorIndex {
         runCatching {
             val root = Json.parseToJsonElement(target.readText()) as JsonObject
             root.forEach { (key, value) ->
-                val id = key.toLongOrNull() ?: return@forEach
                 val bucket = ColorBucket.byKey(value.jsonPrimitive.content) ?: return@forEach
-                cache[id] = bucket
+                cache[key] = bucket
             }
         }
     }
@@ -183,8 +189,8 @@ object ColorIndex {
     private fun saveLocked() {
         val target = file ?: return
         pending = 0
-        val text = cache.entries.joinToString(",", "{", "}") { (id, bucket) ->
-            "\"$id\":\"${bucket.key}\""
+        val text = cache.entries.joinToString(",", "{", "}") { (key, bucket) ->
+            "\"" + key.replace("\"", "") + "\":\"" + bucket.key + "\""
         }
         runCatching { target.writeText(text) }
     }

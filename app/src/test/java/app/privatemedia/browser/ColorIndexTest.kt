@@ -35,6 +35,13 @@ class ColorIndexTest {
     }
 
     @Test
+    fun cacheKeysKeepPhotosAndVideosApart() {
+        assertEquals("p1022404", ColorIndex.photoKey(1022404L))
+        assertEquals("vhttps://kir2kos.net/video/1/", ColorIndex.videoKey("https://kir2kos.net/video/1/"))
+        assertTrue(ColorIndex.photoKey(7L) != ColorIndex.videoKey("7"))
+    }
+
+    @Test
     fun thumbUrlUsesTheImageCdnAndKeepsEscapes() {
         val plain = ColorIndex.thumbUrl("https://kir2kos.net/gallery/Batch_75/photo_75_139.jpg")
         assertEquals("https://i0.wp.com/kir2kos.net/gallery/Batch_75/photo_75_139.jpg?resize=120,120", plain)

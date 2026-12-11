@@ -67,6 +67,7 @@ import androidx.media3.ui.PlayerView
 import app.privatemedia.browser.R
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
+import app.privatemedia.browser.core.ColorIndex
 import app.privatemedia.browser.core.Favorites
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
@@ -249,7 +250,11 @@ fun VideoScreen(prefs: Prefs) {
             (global.running || global.complete || global.error != null || global.results.isNotEmpty())
         ) return@LaunchedEffect
         global.query = activeQuery
-        global.start(fetch = { page -> controller.fetchPage(page) }, match = { video -> matchesVideo(video, search) })
+        global.start(
+            fetch = { page -> fetchForSearch(page, controller, search) },
+            match = { video -> matchesVideo(video, search) },
+            pages = if (search.color != null) COLOR_PAGES else 2000,
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -365,8 +370,9 @@ fun VideoScreen(prefs: Prefs) {
             onSearch = {
                 if (query == activeQuery && global.query == query) {
                     global.start(
-                        fetch = { page -> controller.fetchPage(page) },
+                        fetch = { page -> fetchForSearch(page, controller, search) },
                         match = { video -> matchesVideo(video, search) },
+                        pages = if (search.color != null) COLOR_PAGES else 2000,
                     )
                 }
                 activeQuery = query
@@ -380,13 +386,15 @@ fun VideoScreen(prefs: Prefs) {
             onStop = { global.cancel() },
             onMore = {
                 global.start(
-                    fetch = { page -> controller.fetchPage(page) },
+                    fetch = { page -> fetchForSearch(page, controller, search) },
                     match = { video -> matchesVideo(video, search) },
                     fromPage = global.page + 1,
+                    pages = if (search.color != null) COLOR_PAGES else 2000,
                 )
             },
             showHd = true,
             showQuality = true,
+            showColors = true,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 10.dp, bottom = 14.dp),
@@ -426,8 +434,11 @@ fun VideoScreen(prefs: Prefs) {
 internal fun haystack(video: VideoCard): String =
     video.title + " " + video.url + " " + video.quality + " " + video.duration
 
-internal fun matchesVideo(video: VideoCard, search: app.privatemedia.browser.core.SearchQuery): Boolean =
-    SearchMatch.matches(
+internal fun matchesVideo(video: VideoCard, search: app.privatemedia.browser.core.SearchQuery): Boolean {
+    search.color?.let { wanted ->
+        if (ColorIndex.cached(ColorIndex.videoKey(video.url)) != wanted) return false
+    }
+    return SearchMatch.matches(
         query = search,
         haystack = haystack(video),
         starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
@@ -439,9 +450,25 @@ internal fun matchesVideo(video: VideoCard, search: app.privatemedia.browser.cor
         views = SearchParser.count(video.views),
         quality = video.quality,
     )
+}
 
 internal fun scoreOf(video: VideoCard, search: app.privatemedia.browser.core.SearchQuery): Int =
     SearchMatch.score(haystack(video), search)
+
+/** Video pages hold 24 cards, so 24 pages is about the same picture budget as the gallery pass. */
+internal const val COLOR_PAGES = 24
+
+internal suspend fun fetchForSearch(
+    page: Int,
+    controller: VideoController,
+    search: app.privatemedia.browser.core.SearchQuery,
+): List<VideoCard> {
+    val videos = controller.fetchPage(page)
+    if (search.color != null) {
+        ColorIndex.annotate(videos.map { ColorIndex.videoKey(it.url) to it.thumb })
+    }
+    return videos
+}
 
 private fun VideoCard.toFavorite() = Favorite(
     kind = FavoriteKind.Video,

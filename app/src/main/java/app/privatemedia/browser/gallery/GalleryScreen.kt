@@ -430,7 +430,9 @@ internal fun haystack(item: PhotoItem): String =
     SearchMatch.humanize(item.permalink) + " " + SearchMatch.humanize(item.url) + " " + item.timeAgo
 
 internal fun matches(item: PhotoItem, search: app.privatemedia.browser.core.SearchQuery): Boolean {
-    search.color?.let { wanted -> if (ColorIndex.cached(item.id) != wanted) return false }
+    search.color?.let { wanted ->
+        if (ColorIndex.cached(ColorIndex.photoKey(item.id)) != wanted) return false
+    }
     return SearchMatch.matches(
         query = search,
         haystack = haystack(item),
@@ -453,7 +455,9 @@ internal suspend fun fetchForSearch(
     search: app.privatemedia.browser.core.SearchQuery,
 ): List<PhotoItem> {
     val items = controller.fetchPage(page)
-    if (search.color != null) ColorIndex.annotate(items.map { it.id to it.url })
+    if (search.color != null) {
+        ColorIndex.annotate(items.map { ColorIndex.photoKey(it.id) to it.url })
+    }
     return items
 }
 
