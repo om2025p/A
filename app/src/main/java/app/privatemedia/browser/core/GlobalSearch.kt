@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.privatemedia.browser.search.SearchHub
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -87,12 +90,13 @@ object Crawler {
 }
 
 /**
- * Holds the live state of a global search: results grow while the crawl runs, and the crawl
- * stops when the query changes or the screen leaves.
+ * Live state of one global search. The crawl runs on its own application-scoped coroutine, so
+ * leaving the screen or the app does not stop it; [SearchHub] keeps the instance alive and the
+ * foreground service keeps the process running.
  */
 class GlobalSearch<T>(
-    private val fetch: suspend (page: Int) -> List<T>,
     private val keyOf: (T) -> Any,
+    val label: String,
     private val maxPages: Int = 2000,
     private val workers: Int = 6,
 ) {
@@ -109,9 +113,13 @@ class GlobalSearch<T>(
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** Raw text of the query that produced [results]; screens restore it after returning. */
+    var query: String = ""
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
-    fun start(scope: CoroutineScope, match: (T) -> Boolean, fromPage: Int = 1) {
+    fun start(fetch: suspend (page: Int) -> List<T>, match: (T) -> Boolean, fromPage: Int = 1) {
         cancel()
         if (fromPage <= 1) {
             results = emptyList()
@@ -121,6 +129,7 @@ class GlobalSearch<T>(
         complete = false
         error = null
         running = true
+        SearchHub.attach(this)
         val base = if (fromPage <= 1) 0 else scanned
         job = scope.launch {
             try {
@@ -133,6 +142,7 @@ class GlobalSearch<T>(
                 error = result.error
             } finally {
                 running = false
+                SearchHub.detach(this@GlobalSearch)
             }
         }
     }
@@ -141,5 +151,16 @@ class GlobalSearch<T>(
         job?.cancel()
         job = null
         running = false
+        SearchHub.detach(this)
+    }
+
+    fun clear() {
+        cancel()
+        query = ""
+        results = emptyList()
+        page = 0
+        scanned = 0
+        complete = false
+        error = null
     }
 }

@@ -33,3 +33,11 @@
 - `durationSeconds` اول `normalize` می‌کند؛ مدت ویدیوها فارسی است («۱:۲۷»).
 - تست: CrawlTest ۶، SearchTest ۱۳ → مجموع ۷۲ (۵ skip).
 - دادهٔ کامل گالری ~۳۸MB JSON؛ «توقف» را در UI نگه دار.
+
+## 1.15.0 (vc 17) — پس‌زمینه + شروع با دکمه
+- جستجو خودکار نیست: `activeQuery` فقط با دکمهٔ «جستجو»/IME Search ست می‌شود؛ `query` متن فیلد است.
+- `search/SearchHub`: تسک per-site برای عکس/ویدیو، فقط یک کرال هم‌زمان، `attach/detach` سرویس را صدا می‌زند.
+- `search/SearchService`: FGS نوع `dataSync`، نوتیفیکیشن هر ثانیه + اکشن توقف؛ `startForeground(id, n, TYPE_DATA_SYNC)` روی API 29+.
+- `GlobalSearch` حالا scope اختصاصی دارد و `start(fetch, match, fromPage)` می‌گیرد؛ `query` را هم نگه می‌دارد تا بازگشت به صفحه ری‌استارت نکند.
+- مجوزها: FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS (در MainActivity).
+- اگر پروسه کشته شود، کرال/نتایج از دست می‌رود (بدون persistence).

@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import app.privatemedia.browser.core.Jalali
 fun HiddenSearch(
     query: String,
     onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
     resultCount: Int,
     totalCount: Int? = null,
     scanning: Boolean = false,
@@ -135,28 +137,39 @@ fun HiddenSearch(
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    placeholder = { Text(placeholder) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { onQueryChange("") }) {
-                                Icon(Icons.Default.Close, contentDescription = "پاک‌کردن")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        placeholder = { Text(placeholder) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { onQueryChange("") }) {
+                                    Icon(Icons.Default.Close, contentDescription = "پاک‌کردن")
+                                }
                             }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        keyboard?.hide()
-                        open = false
-                    }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focus),
-                )
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            keyboard?.hide()
+                            onSearch()
+                            open = false
+                        }),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focus),
+                    )
+                    Button(
+                        onClick = {
+                            keyboard?.hide()
+                            onSearch()
+                            open = false
+                        },
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) { Text("جستجو") }
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToggleChip("ستاره‌دار", "star:", query, onQueryChange)
@@ -178,7 +191,7 @@ fun HiddenSearch(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "جستجو کل آرشیو را تا انتها و با ۶ اتصال موازی می‌خواند؛ بدون سقف صفحه. آرشیو کامل حدود چند مگابایت داده است؛ هر وقت نتیجه کافی داشتید «توقف» را بزنید.",
+                    "تایپ کنید و «جستجو» را بزنید؛ جستجو با هر حرف شروع نمی‌شود. جستجو کل آرشیو را با ۶ اتصال موازی می‌خواند. هر وقت نتیجه کافی داشتید «توقف» را بزنید.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

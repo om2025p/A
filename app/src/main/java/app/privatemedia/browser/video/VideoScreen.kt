@@ -41,7 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -69,7 +68,6 @@ import app.privatemedia.browser.R
 import app.privatemedia.browser.core.Favorite
 import app.privatemedia.browser.core.FavoriteKind
 import app.privatemedia.browser.core.Favorites
-import app.privatemedia.browser.core.GlobalSearch
 import app.privatemedia.browser.core.Prefs
 import app.privatemedia.browser.core.VideoMeta
 import app.privatemedia.browser.core.WatchLater
@@ -81,6 +79,7 @@ import java.util.Locale
 import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.gallery.WordPressApi
 import app.privatemedia.browser.ui.PageJumpChip
+import app.privatemedia.browser.search.SearchHub
 import app.privatemedia.browser.ui.HiddenSearch
 import app.privatemedia.browser.ui.StarButton
 import app.privatemedia.browser.ui.WatchLaterButton
@@ -226,11 +225,10 @@ fun VideoScreen(prefs: Prefs) {
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf<VideoCard?>(null) }
     var menuFor by remember { mutableStateOf<VideoCard?>(null) }
-    var query by remember { mutableStateOf("") }
-    val search = remember(query) { SearchParser.parse(query) }
-    val global = remember(Sites.activeId) {
-        GlobalSearch(fetch = { page -> controller.fetchPage(page) }, keyOf = { it.url })
-    }
+    val global = remember(Sites.activeId) { SearchHub.videoTask(controller.siteId()) }
+    var query by remember { mutableStateOf(global.query) }
+    var activeQuery by remember { mutableStateOf(global.query) }
+    val search = remember(activeQuery) { SearchParser.parse(activeQuery) }
     val local = remember(controller.videos, search, Favorites.items, WatchLater.items) {
         if (search.isEmpty) controller.videos
         else controller.videos.filter { video -> matchesVideo(video, search) }
@@ -242,15 +240,17 @@ fun VideoScreen(prefs: Prefs) {
         if (search.isEmpty) visible else visible.sortedByDescending { scoreOf(it, search) }
     }
 
-    LaunchedEffect(search) {
+    LaunchedEffect(activeQuery) {
         if (search.isEmpty) {
-            global.cancel()
+            if (global.query.isNotEmpty()) global.clear()
             return@LaunchedEffect
         }
-        delay(350)
-        global.start(this, match = { video -> matchesVideo(video, search) })
+        if (global.query == query &&
+            (global.running || global.complete || global.error != null || global.results.isNotEmpty())
+        ) return@LaunchedEffect
+        global.query = activeQuery
+        global.start(fetch = { page -> controller.fetchPage(page) }, match = { video -> matchesVideo(video, search) })
     }
-    DisposableEffect(Unit) { onDispose { global.cancel() } }
 
     LaunchedEffect(Unit) {
         controller.restoreOrLoad()
@@ -358,7 +358,19 @@ fun VideoScreen(prefs: Prefs) {
 
         HiddenSearch(
             query = query,
-            onQueryChange = { query = it },
+            onQueryChange = {
+                query = it
+                if (it.isBlank()) activeQuery = ""
+            },
+            onSearch = {
+                if (query == activeQuery && global.query == query) {
+                    global.start(
+                        fetch = { page -> controller.fetchPage(page) },
+                        match = { video -> matchesVideo(video, search) },
+                    )
+                }
+                activeQuery = query
+            },
             resultCount = visible.size,
             scanning = global.running,
             scannedPages = global.page,
@@ -366,7 +378,11 @@ fun VideoScreen(prefs: Prefs) {
             complete = global.complete,
             onStop = { global.cancel() },
             onMore = {
-                global.start(scope, { video -> matchesVideo(video, search) }, fromPage = global.page + 1)
+                global.start(
+                    fetch = { page -> controller.fetchPage(page) },
+                    match = { video -> matchesVideo(video, search) },
+                    fromPage = global.page + 1,
+                )
             },
             showHd = true,
             modifier = Modifier

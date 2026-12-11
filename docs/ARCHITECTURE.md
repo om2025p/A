@@ -163,6 +163,12 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 - `SearchMatch.humanize`: `URLDecoder` + تبدیل جداکننده‌ها به فاصله، تا نام فایل فارسی (که درصدکدگذاری شده) قابل تطبیق شود.
 - صفحه‌ها فقط متادیتا هستند (بدون تصویر)؛ هر صفحهٔ گالری حدود ۳۷KB است.
 
+## ۵٫۱۵. جستجوی پس‌زمینه
+- `core/GlobalSearch` فقط وضعیت و حلقهٔ کرال را دارد؛ Job در `CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)` خودش اجرا می‌شود، پس با از بین رفتن Composition نمی‌میرد.
+- `search/SearchHub` تسک‌ها را به ازای `siteId` نگه می‌دارد (`photoTask`, `videoTask`)، متن جستجو را روی تسک ذخیره می‌کند، و فقط یک کرال هم‌زمان اجازه می‌دهد.
+- `search/SearchService` سرویس Foreground نوع `dataSync` است: نوتیفیکیشن پیشرفت را هر ثانیه به‌روز می‌کند و اکشن «توقف» دارد؛ با پایان یا لغو کرال، `stopService` صدا زده می‌شود.
+- UI فقط `start(fetch, match)` را صدا می‌زند؛ `fetch` هر بار از کنترلر فعلی صفحه تزریق می‌شود تا تسک به Activity قدیمی گره نخورد.
+
 ## ۶. حافظه
 
 | منبع | سقف |

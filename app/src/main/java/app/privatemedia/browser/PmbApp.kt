@@ -10,6 +10,7 @@ import app.privatemedia.browser.core.ScrollStore
 import app.privatemedia.browser.core.Sites
 import app.privatemedia.browser.core.WatchLater
 import app.privatemedia.browser.core.Settings
+import app.privatemedia.browser.search.SearchHub
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -33,6 +34,7 @@ class PmbApp : Application(), SingletonImageLoader.Factory {
         Sites.init(this)
         PageMemory.migrateLegacy(Sites.activeId)
         ScrollStore.init(this)
+        SearchHub.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
