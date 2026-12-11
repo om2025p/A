@@ -10,8 +10,25 @@ import org.junit.Test
 
 class SearchTest {
 
-    private fun match(query: String, text: String, starred: Boolean = false, saved: Boolean = false, hd: Boolean = false, seconds: Int? = null): Boolean =
-        SearchMatch.matches(SearchParser.parse(query), text, starred, saved, hd, seconds)
+    private fun match(
+        query: String,
+        text: String,
+        starred: Boolean = false,
+        saved: Boolean = false,
+        hd: Boolean = false,
+        seconds: Int? = null,
+        likes: Int? = null,
+        views: Int? = null,
+    ): Boolean = SearchMatch.matches(
+        query = SearchParser.parse(query),
+        haystack = text,
+        starred = starred,
+        saved = saved,
+        hd = hd,
+        durationSec = seconds,
+        likes = likes,
+        views = views,
+    )
 
     @Test
     fun emptyQueryMatchesEverything() {
@@ -75,6 +92,42 @@ class SearchTest {
         assertTrue(haystack.contains("عکس"))
         assertTrue(match("عکس سکسی", haystack))
         assertTrue(match("2577", haystack))
+    }
+
+    @Test
+    fun countersParseSuffixesAndPersianDigits() {
+        assertEquals(1000, SearchParser.count(">1000"))
+        assertEquals(4900, SearchParser.count("۴.۹K"))
+        assertEquals(1200000, SearchParser.count("1.2M"))
+        assertEquals(3500, SearchParser.count("۳٫۵ هزار"))
+        assertNull(SearchParser.count("abc"))
+    }
+
+    @Test
+    fun likesAndViewsFilters() {
+        assertTrue(match("likes:>100", "x", likes = 549))
+        assertFalse(match("likes:>100", "x", likes = 20))
+        assertFalse(match("likes:>100", "x", likes = null))
+        assertTrue(match("views:>1000", "x", views = 4900))
+        assertFalse(match("views:>1000", "x", views = 300))
+    }
+
+    @Test
+    fun scoreRewardsPhraseAndRepeats() {
+        val query = SearchParser.parse("ایرانی")
+        val phrase = SearchMatch.score("عکس ایرانی", query)
+        val repeat = SearchMatch.score("ایرانی ایرانی ایرانی", query)
+        val none = SearchMatch.score("چیز دیگر", query)
+
+        assertEquals(0, none)
+        assertTrue(phrase > 0)
+        assertTrue(repeat > phrase)
+    }
+
+    @Test
+    fun persianDurationDigitsParse() {
+        assertEquals(87, SearchMatch.durationSeconds("۱:۲۷"))
+        assertEquals(15, SearchMatch.durationSeconds("۰:۱۵"))
     }
 
     @Test

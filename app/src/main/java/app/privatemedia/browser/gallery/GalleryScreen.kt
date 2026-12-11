@@ -219,7 +219,7 @@ fun GalleryScreen(prefs: Prefs) {
     var query by remember { mutableStateOf("") }
     val search = remember(query) { SearchParser.parse(query) }
     val global = remember(Sites.activeId) {
-        GlobalSearch(fetch = { page -> controller.fetchPage(page) }, keyOf = { it.id }, maxPages = 30)
+        GlobalSearch(fetch = { page -> controller.fetchPage(page) }, keyOf = { it.id })
     }
     val local = remember(controller.items, search, Favorites.items, WatchLater.items) {
         if (search.isEmpty) controller.items
@@ -227,6 +227,9 @@ fun GalleryScreen(prefs: Prefs) {
     }
     val visible = remember(local, global.results, search) {
         if (search.isEmpty) local else (local + global.results).distinctBy { it.id }
+    }
+    val ranked = remember(visible, search) {
+        if (search.isEmpty) visible else visible.sortedByDescending { scoreOf(it, search) }
     }
 
     LaunchedEffect(search) {
@@ -282,8 +285,8 @@ fun GalleryScreen(prefs: Prefs) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(visible.size, key = { visible[it].id }) { index ->
-                val item = visible[index]
+            items(ranked.size, key = { ranked[it].id }) { index ->
+                val item = ranked[index]
                 PhotoCell(
                     item = item,
                     width = prefs.thumbWidth,
@@ -356,10 +359,10 @@ fun GalleryScreen(prefs: Prefs) {
         )
 
         openIndex?.let { index ->
-            if (visible.isNotEmpty()) {
+            if (ranked.isNotEmpty()) {
                 PhotoPager(
-                    items = visible,
-                    startIndex = index.coerceIn(0, visible.lastIndex),
+                    items = ranked,
+                    startIndex = index.coerceIn(0, ranked.lastIndex),
                     prefs = prefs,
                     onClose = { openIndex = null },
                 )
@@ -399,14 +402,21 @@ fun GalleryScreen(prefs: Prefs) {
     }
 }
 
+internal fun haystack(item: PhotoItem): String =
+    SearchMatch.humanize(item.permalink) + " " + SearchMatch.humanize(item.url) + " " + item.timeAgo
+
 internal fun matches(item: PhotoItem, search: app.privatemedia.browser.core.SearchQuery): Boolean =
     SearchMatch.matches(
         query = search,
-        haystack = SearchMatch.humanize(item.permalink) + " " +
-            SearchMatch.humanize(item.url) + " " + item.timeAgo,
+        haystack = haystack(item),
         starred = Favorites.isFavorite(FavoriteKind.Photo, item.pageUrl()),
         saved = WatchLater.isSaved(FavoriteKind.Photo, item.pageUrl()),
+        likes = item.likes,
+        views = item.views,
     )
+
+internal fun scoreOf(item: PhotoItem, search: app.privatemedia.browser.core.SearchQuery): Int =
+    SearchMatch.score(haystack(item), search)
 
 internal fun PhotoItem.pageUrl(): String = permalink.ifBlank { url }
 

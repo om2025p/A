@@ -158,7 +158,8 @@ VideoCard.url ──► postIdFromUrl ──► ReelsCache (JSON کوتاه، TT
 
 ## ۵٫۱۳. جستجوی سراسری
 - `core/GlobalSearch.kt`: `Crawler.run(maxPages, fromPage, fetch, match, onPage)` صفحه‌ها را پشت‌سرهم می‌خواند، روی صفحهٔ خالی تمام می‌کند، خطا را با حفظ نتایج گزارش می‌دهد و هر صفحه را به `onPage` می‌دهد. `GlobalSearch` همین را در Compose با `results/page/scanned/running/complete/error` و یک `Job` قابل لغو بسته‌بندی می‌کند.
-- سقف‌ها: گالری ۳۰ صفحه (هر صفحه ۱۲۰ مورد → ۳٬۶۰۰) و ویدیو ۶۰ صفحه (۲۴ مورد → ۱٬۴۴۰). «ادامه» با `fromPage = page + 1` همان فهرست را بزرگ‌تر می‌کند.
+- ۶ کارگر موازی با `AtomicInteger` صفحه برمی‌دارند؛ تجمیع با `Mutex`؛ اولین صفحهٔ خالی `stopAt` را می‌بندد و بقیه کارگرها برمی‌گردند. سقف ایمنی ۲٬۰۰۰ صفحه (عمق واقعی: گالری ۱٬۰۲۴، ویدیو ۱٬۲۰۰).
+- رتبه‌بندی در UI: `SearchMatch.score` روی Haystack، سپس `sortedByDescending`؛ عکس و ویدیو هر دو مرتب می‌شوند.
 - `SearchMatch.humanize`: `URLDecoder` + تبدیل جداکننده‌ها به فاصله، تا نام فایل فارسی (که درصدکدگذاری شده) قابل تطبیق شود.
 - صفحه‌ها فقط متادیتا هستند (بدون تصویر)؛ هر صفحهٔ گالری حدود ۳۷KB است.
 

@@ -4,10 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class CrawlResult<T>(
     val hits: List<T>,
@@ -17,35 +22,67 @@ data class CrawlResult<T>(
     val error: String? = null,
 )
 
-/** Walks the archive page by page, so search is not limited to what the grid already loaded. */
+/**
+ * Walks the whole archive with several workers in flight, so search is not limited to what the
+ * grid already loaded. Pages are claimed in order; the first empty page ends the run.
+ */
 object Crawler {
 
     suspend fun <T> run(
-        maxPages: Int,
+        maxPages: Int = 2000,
         fromPage: Int = 1,
+        workers: Int = 6,
         fetch: suspend (page: Int) -> List<T>,
         match: (T) -> Boolean,
         onPage: ((page: Int, scanned: Int, hits: List<T>) -> Unit)? = null,
-    ): CrawlResult<T> {
+    ): CrawlResult<T> = coroutineScope {
+        val mutex = Mutex()
         val hits = mutableListOf<T>()
-        var pages = fromPage - 1
         var scanned = 0
-        try {
-            for (p in fromPage until fromPage + maxPages) {
-                val batch = fetch(p)
-                if (batch.isEmpty()) return CrawlResult(hits, pages, scanned, complete = true)
-                pages = p
-                scanned += batch.size
+        var lastPage = fromPage - 1
+        var error: String? = null
+        val next = AtomicInteger(fromPage)
+        val end = fromPage + maxPages
+        val stopAt = AtomicInteger(end)
+
+        suspend fun worker() {
+            while (true) {
+                if (mutex.withLock { error != null }) return
+                val page = next.getAndIncrement()
+                if (page >= end || page >= stopAt.get()) return
+                val batch = try {
+                    fetch(page)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    mutex.withLock { if (error == null) error = e.message ?: "خطای شبکه" }
+                    return
+                }
+                if (batch.isEmpty()) {
+                    stopAt.updateAndGet { current -> minOf(current, page) }
+                    return
+                }
                 val matched = batch.filter(match)
-                if (matched.isNotEmpty()) hits += matched
-                onPage?.invoke(p, scanned, matched)
+                val progress = mutex.withLock {
+                    scanned += batch.size
+                    if (page > lastPage) lastPage = page
+                    if (matched.isNotEmpty()) hits += matched
+                    lastPage to scanned
+                }
+                onPage?.invoke(progress.first, progress.second, matched)
             }
-            return CrawlResult(hits, pages, scanned, complete = false)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return CrawlResult(hits, pages, scanned, complete = false, error = e.message ?: "خطای شبکه")
         }
+
+        List(workers.coerceAtLeast(1)) { launch { worker() } }.joinAll()
+
+        val reachedEnd = mutex.withLock { stopAt.get() < end }
+        CrawlResult(
+            hits = mutex.withLock { hits.toList() },
+            pages = mutex.withLock { lastPage },
+            scanned = mutex.withLock { scanned },
+            complete = reachedEnd && error == null,
+            error = error,
+        )
     }
 }
 
@@ -56,7 +93,8 @@ object Crawler {
 class GlobalSearch<T>(
     private val fetch: suspend (page: Int) -> List<T>,
     private val keyOf: (T) -> Any,
-    private val maxPages: Int = 60,
+    private val maxPages: Int = 2000,
+    private val workers: Int = 6,
 ) {
     var results by mutableStateOf<List<T>>(emptyList())
         private set
@@ -86,7 +124,7 @@ class GlobalSearch<T>(
         val base = if (fromPage <= 1) 0 else scanned
         job = scope.launch {
             try {
-                val result = Crawler.run(maxPages, fromPage, fetch, match) { p, s, hits ->
+                val result = Crawler.run(maxPages, fromPage, workers, fetch, match) { p, s, hits ->
                     page = p
                     scanned = base + s
                     if (hits.isNotEmpty()) results = (results + hits).distinctBy(keyOf)

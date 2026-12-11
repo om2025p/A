@@ -229,7 +229,7 @@ fun VideoScreen(prefs: Prefs) {
     var query by remember { mutableStateOf("") }
     val search = remember(query) { SearchParser.parse(query) }
     val global = remember(Sites.activeId) {
-        GlobalSearch(fetch = { page -> controller.fetchPage(page) }, keyOf = { it.url }, maxPages = 60)
+        GlobalSearch(fetch = { page -> controller.fetchPage(page) }, keyOf = { it.url })
     }
     val local = remember(controller.videos, search, Favorites.items, WatchLater.items) {
         if (search.isEmpty) controller.videos
@@ -237,6 +237,9 @@ fun VideoScreen(prefs: Prefs) {
     }
     val visible = remember(local, global.results, search) {
         if (search.isEmpty) local else (local + global.results).distinctBy { it.url }
+    }
+    val ranked = remember(visible, search) {
+        if (search.isEmpty) visible else visible.sortedByDescending { scoreOf(it, search) }
     }
 
     LaunchedEffect(search) {
@@ -292,8 +295,8 @@ fun VideoScreen(prefs: Prefs) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items(visible.size, key = { visible[it].url }) { index ->
-                val video = visible[index]
+            items(ranked.size, key = { ranked[it].url }) { index ->
+                val video = ranked[index]
                 VideoCell(
                     video = video,
                     starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
@@ -402,16 +405,24 @@ fun VideoScreen(prefs: Prefs) {
     }
 }
 
+internal fun haystack(video: VideoCard): String =
+    video.title + " " + video.url + " " + video.quality + " " + video.duration
+
 internal fun matchesVideo(video: VideoCard, search: app.privatemedia.browser.core.SearchQuery): Boolean =
     SearchMatch.matches(
         query = search,
-        haystack = video.title + " " + video.url + " " + video.quality + " " + video.duration,
+        haystack = haystack(video),
         starred = Favorites.isFavorite(FavoriteKind.Video, video.url),
         saved = WatchLater.isSaved(FavoriteKind.Video, video.url),
         hd = video.quality.contains("HD", ignoreCase = true) ||
             video.quality.contains("1080") || video.quality.contains("720"),
         durationSec = SearchMatch.durationSeconds(video.duration),
+        likes = SearchParser.count(video.likes),
+        views = SearchParser.count(video.views),
     )
+
+internal fun scoreOf(video: VideoCard, search: app.privatemedia.browser.core.SearchQuery): Int =
+    SearchMatch.score(haystack(video), search)
 
 private fun VideoCard.toFavorite() = Favorite(
     kind = FavoriteKind.Video,

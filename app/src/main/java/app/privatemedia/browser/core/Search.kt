@@ -21,10 +21,13 @@ data class SearchQuery(
     val hdOnly: Boolean = false,
     val minDurationSec: Int? = null,
     val maxDurationSec: Int? = null,
+    val minLikes: Int? = null,
+    val minViews: Int? = null,
 ) {
     val isEmpty: Boolean
         get() = terms.isEmpty() && excluded.isEmpty() && !onlyStarred && !onlySaved &&
-            !hdOnly && minDurationSec == null && maxDurationSec == null
+            !hdOnly && minDurationSec == null && maxDurationSec == null &&
+            minLikes == null && minViews == null
 }
 
 object SearchParser {
@@ -36,6 +39,8 @@ object SearchParser {
         var hd = false
         var min: Int? = null
         var max: Int? = null
+        var minLikes: Int? = null
+        var minViews: Int? = null
         val terms = mutableListOf<String>()
         val excluded = mutableListOf<String>()
 
@@ -45,6 +50,10 @@ object SearchParser {
                 lower == "star:" || lower == "★" -> starred = true
                 lower == "saved:" || lower == "🔖" -> saved = true
                 lower == "hd:" -> hd = true
+                lower.startsWith("likes:") || lower.startsWith("views:") -> {
+                    val value = count(lower.substringAfter(':'))
+                    if (lower.startsWith("likes:")) minLikes = value else minViews = value
+                }
                 lower.startsWith("dur:") -> {
                     val range = durationRange(lower.removePrefix("dur:"))
                     if (range != null) {
@@ -66,6 +75,8 @@ object SearchParser {
             hdOnly = hd,
             minDurationSec = min,
             maxDurationSec = max,
+            minLikes = minLikes,
+            minViews = minViews,
         )
     }
 
@@ -122,6 +133,27 @@ object SearchParser {
         return out
     }
 
+    /** ">100", "100", "1.2K" and "۳٫۵ هزار" style counters to a plain number. */
+    fun count(spec: String): Int? {
+        val text = normalize(spec).removePrefix(">").removePrefix("=").trim()
+        if (text.isEmpty()) return null
+        val multiplier = when {
+            text.endsWith("k") -> 1_000
+            text.endsWith("m") -> 1_000_000
+            text.contains("هزار") -> 1_000
+            else -> 1
+        }
+        val number = text
+            .removeSuffix("k")
+            .removeSuffix("m")
+            .replace("هزار", "")
+            .replace("٫", ".")
+            .replace(",", "")
+            .trim()
+        val value = number.toDoubleOrNull() ?: return null
+        return (value * multiplier).toInt()
+    }
+
     private fun durationRange(spec: String): Pair<Int?, Int?>? {
         if (spec.isEmpty()) return null
         val op = spec.first()
@@ -153,6 +185,8 @@ object SearchMatch {
         saved: Boolean = false,
         hd: Boolean = false,
         durationSec: Int? = null,
+        likes: Int? = null,
+        views: Int? = null,
     ): Boolean {
         if (query.isEmpty) return true
         if (query.onlyStarred && !starred) return false
@@ -160,6 +194,8 @@ object SearchMatch {
         if (query.hdOnly && !hd) return false
         query.minDurationSec?.let { min -> if (durationSec == null || durationSec < min) return false }
         query.maxDurationSec?.let { max -> if (durationSec == null || durationSec > max) return false }
+        query.minLikes?.let { min -> if (likes == null || likes < min) return false }
+        query.minViews?.let { min -> if (views == null || views < min) return false }
 
         val text = SearchParser.normalize(haystack)
         if (query.terms.any { !text.contains(it) }) return false
@@ -181,9 +217,28 @@ object SearchMatch {
             .replace('+', ' ')
     }
 
+    /** Relevance: term hits weigh more when the phrase appears as a whole. */
+    fun score(haystack: String, query: SearchQuery): Int {
+        if (query.isEmpty) return 0
+        val text = SearchParser.normalize(haystack)
+        var score = 0
+        query.terms.forEach { term ->
+            var index = text.indexOf(term)
+            var count = 0
+            while (index >= 0 && count < 5) {
+                count++
+                index = text.indexOf(term, index + term.length)
+            }
+            score += count * 10
+        }
+        val phrase = query.terms.joinToString(" ")
+        if (phrase.isNotEmpty() && text.contains(phrase)) score += 25
+        return score
+    }
+
     /** "12:34" or "1:02:03" to seconds; null when the label is not a duration. */
     fun durationSeconds(label: String): Int? {
-        val parts = label.trim().split(':')
+        val parts = SearchParser.normalize(label).split(':')
         if (parts.size !in 2..3) return null
         val numbers = parts.map { it.trim().toIntOrNull() ?: return null }
         return when (numbers.size) {

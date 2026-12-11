@@ -167,14 +167,18 @@ fun HiddenSearch(
                     ToggleChip("بیش از ۳ دقیقه", "dur:>3m", query, onQueryChange)
                     ToggleChip("کمتر از ۱ دقیقه", "dur:<60", query, onQueryChange)
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ToggleChip("پرطرفدار", "likes:>50", query, onQueryChange)
+                    ToggleChip("پربازدید", "views:>1000", query, onQueryChange)
+                }
 
                 Text(
-                    "چند کلمه: همه باید باشند · \"عبارت دقیق\" · -کلمه برای حذف · dur:>90 · dur:<2m",
+                    "چند کلمه: همه باید باشند · \"عبارت دقیق\" · -کلمه برای حذف · dur:>90 · likes:>50 · views:>1000",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "جستجو کل آرشیو را صفحه‌به‌صفحه می‌خواند، نه فقط چیزهای بارگذاری‌شده.",
+                    "جستجو کل آرشیو را تا انتها و با ۶ اتصال موازی می‌خواند؛ بدون سقف صفحه. آرشیو کامل حدود چند مگابایت داده است؛ هر وقت نتیجه کافی داشتید «توقف» را بزنید.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

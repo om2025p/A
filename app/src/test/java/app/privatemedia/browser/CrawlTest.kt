@@ -60,6 +60,43 @@ class CrawlTest {
     }
 
     @Test
+    fun parallelWorkersCoverEveryPageOnce() = runTest {
+        val pages = (1..12).map { p -> (1..10).map { p * 100 + it } }
+        val seen = mutableListOf<Int>()
+
+        val result = Crawler.run(
+            maxPages = 100,
+            workers = 4,
+            fetch = { page ->
+                seen += page
+                pages.getOrNull(page - 1) ?: emptyList()
+            },
+            match = { true },
+        )
+
+        assertEquals(120, result.hits.size)
+        assertEquals(120, result.scanned)
+        assertEquals(pages.flatten().toSet(), result.hits.toSet())
+        assertTrue((1..12).all { it in seen })
+        assertEquals(seen.size, seen.toSet().size)
+        assertTrue(result.complete)
+    }
+
+    @Test
+    fun oneWorkerMatchesTheParallelRun() = runTest {
+        val pages = (1..5).map { p -> (1..3).map { p * 10 + it } }
+        val result = Crawler.run(
+            maxPages = 100,
+            workers = 1,
+            fetch = { page -> pages.getOrNull(page - 1) ?: emptyList() },
+            match = { it % 2 == 0 },
+        )
+
+        assertEquals(listOf(12, 22, 32, 42, 52), result.hits.sorted())
+        assertTrue(result.complete)
+    }
+
+    @Test
     fun progressReportsEachPage() = runTest {
         val seen = mutableListOf<Pair<Int, Int>>()
         Crawler.run(
