@@ -78,6 +78,14 @@ export ANDROID_HOME=/path/to/android-sdk   # platform 34 + build-tools 34.0.0
 ./gradlew testDebugUnitTest      # ۲۹ آزمون
 ```
 
+## مخزن
+
+شاخه `feature/netpulse-android` در مخزن `om2025p/A`، پوشه `netpulse/`:
+
+```
+https://github.com/om2025p/A/tree/feature/netpulse-android/netpulse
+```
+
 ## آزمون در شبیه‌ساز
 
 نسخه روی Appetize (Pixel 7، اندروید ۱۳) اجرا و صفحه راه‌اندازی به‌درستی نمایش داده شد:
