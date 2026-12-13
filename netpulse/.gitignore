@@ -8,3 +8,7 @@ captures/
 .cxx
 *.hprof
 dist/*.apk
+keystore.properties
+keystore/
+*.jks
+*.keystore
