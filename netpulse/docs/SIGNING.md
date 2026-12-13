@@ -44,6 +44,7 @@ a2f5f3710df3b2e161ddf52547b7cfde8109b1a054fb477fac7fd2d4f93f097d
 
 | نسخه | versionCode | نام فایل | SHA-256 فایل | امضا |
 |---|---|---|---|---|
+| ۱.۰.۲ | ۳ | `netpulse-1.0.2.apk` | `23b304c093f91a5b41043fe0e601947842268987740b63cca7f4690529dce486` | کلید release (بالا) |
 | ۱.۰.۱ | ۲ | `netpulse-1.0.1.apk` | `9e7871ce75f053f287adcc07b2b9d996a790371c391ce252476510edbc1fa44c` | کلید release (بالا) |
 | ۱.۰.۰ | ۱ | `netpulse-1.0.0.apk` | `43782623cb7ebdc155832a5e95daee2f403c30ce913f3b931fc45ff31922b454` | کلید release (بالا) |
 | ۱.۰.۰ (تحویل اولیه) | ۱ | `app-release.apk` | — | کلید debug: `46df1466c774adb00f3a3d09b557dcbf12019a97a19fefe0ad6f93d63c5d717b` |

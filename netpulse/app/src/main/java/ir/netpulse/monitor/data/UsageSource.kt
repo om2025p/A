@@ -3,7 +3,6 @@ package ir.netpulse.monitor.data
 import android.app.AppOpsManager
 import android.app.usage.NetworkStatsManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.TrafficStats
 import android.os.Process
@@ -27,6 +26,8 @@ interface UsageSource {
 }
 
 class AndroidUsageSource(private val context: Context) : UsageSource {
+
+    private val resolver = AppResolver(context)
 
     private val statsManager: NetworkStatsManager? =
         ContextCompat.getSystemService(context, NetworkStatsManager::class.java)
@@ -73,9 +74,8 @@ class AndroidUsageSource(private val context: Context) : UsageSource {
                 stats.getNextBucket(bucket)
                 val bytes = bucket.rxBytes + bucket.txBytes
                 if (bytes > 0) {
-                    val uid = bucket.uid
-                    val pkg = packagesForUid(uid).firstOrNull() ?: "uid:$uid"
-                    out += RawAppBucket(bucket.startTimeStamp, pkg, labelOf(pkg), bytes)
+                    val app = resolver.resolveUid(bucket.uid)
+                    out += RawAppBucket(bucket.startTimeStamp, app.packageName, app.label, bytes)
                 }
             }
             stats.close()
@@ -94,21 +94,6 @@ class AndroidUsageSource(private val context: Context) : UsageSource {
         return mapOf(NetType.MOBILE to mobile, NetType.WIFI to wifi)
     }
 
-    private fun packagesForUid(uid: Int): List<String> {
-        val pm = context.packageManager
-        return try {
-            pm.getPackagesForUid(uid)?.toList() ?: emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun labelOf(pkg: String): String = try {
-        val info = context.packageManager.getApplicationInfo(pkg, 0)
-        context.packageManager.getApplicationLabel(info).toString()
-    } catch (e: PackageManager.NameNotFoundException) {
-        pkg
-    }
 }
 
 class FakeUsageSource(

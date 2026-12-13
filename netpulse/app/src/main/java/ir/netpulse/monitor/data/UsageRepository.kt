@@ -46,8 +46,18 @@ class UsageRepository(
             list.map { UsagePoint(it.hourStart, it.network, it.bytes) }
         }
 
+    private val appResolver by lazy { AppResolver(context) }
+
     suspend fun appSlices(planId: Long, from: Long, to: Long) =
-        Analytics.apps(db.appUsage().range(planId, from, to).map { ir.netpulse.monitor.domain.AppSlice(it.packageName, it.label, it.bytes) })
+        Analytics.apps(
+            db.appUsage().range(planId, from, to).map {
+                ir.netpulse.monitor.domain.AppSlice(
+                    it.packageName,
+                    appResolver.displayLabel(it.packageName, it.label),
+                    it.bytes,
+                )
+            },
+        )
 
     suspend fun sampleAll(now: Long = System.currentTimeMillis()): List<SampleOutcome> {
         val plans = db.plans().activePlans().first().filter { it.active }
