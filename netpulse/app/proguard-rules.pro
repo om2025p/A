@@ -1,0 +1,1 @@
+-keep class ir.netpulse.monitor.data.** { *; }
