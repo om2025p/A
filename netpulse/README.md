@@ -80,10 +80,10 @@ export ANDROID_HOME=/path/to/android-sdk   # platform 34 + build-tools 34.0.0
 
 ## مخزن
 
-شاخه `feature/netpulse-android` در مخزن `om2025p/A`، پوشه `netpulse/`:
+شاخه `نت-پالس` در مخزن `om2025p/A`، پوشه `netpulse/`:
 
 ```
-https://github.com/om2025p/A/tree/feature/netpulse-android/netpulse
+https://github.com/om2025p/A/tree/%D9%86%D8%AA-%D9%BE%D8%A7%D9%84%D8%B3/netpulse
 ```
 
 ## آزمون در شبیه‌ساز
