@@ -41,6 +41,7 @@ import dev.openhands.cloud.data.SessionSnapshot
 import dev.openhands.cloud.service.SessionService
 import dev.openhands.cloud.ui.AppIntents
 import dev.openhands.cloud.ui.SettingsActivity
+import dev.openhands.cloud.ui.TemporaryWebActivity
 import dev.openhands.cloud.ui.StatusFormatter
 import dev.openhands.cloud.web.DownloadHandler
 import dev.openhands.cloud.web.DownloadRequest
@@ -83,7 +84,6 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
     private lateinit var notificationPermissionBanner: View
     private lateinit var notificationPermissionButton: MaterialButton
     private lateinit var notificationPermissionDismiss: MaterialButton
-    private lateinit var fullscreenBar: MaterialToolbar
 
     private var session: WebSession? = null
     private var resumed = false
@@ -174,7 +174,6 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
         notificationPermissionBanner = findViewById(R.id.notificationPermissionBanner)
         notificationPermissionButton = findViewById(R.id.notificationPermissionButton)
         notificationPermissionDismiss = findViewById(R.id.notificationPermissionDismiss)
-        fullscreenBar = findViewById(R.id.fullscreenBar)
     }
 
     private fun applyInsets() {
@@ -195,11 +194,11 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
 
     private fun setupToolbar() {
         toolbar.setNavigationOnClickListener { handleBack() }
-        fullscreenBar.setNavigationOnClickListener { setFullscreen(false) }
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_reload -> confirmReload()
                 R.id.action_recover -> performRecover()
+                R.id.action_select_text -> enableTextSelection()
                 R.id.action_fullscreen -> setFullscreen(!fullscreen)
                 R.id.action_settings -> startActivity(Intent(this, SettingsActivity::class.java))
                 R.id.action_status -> showStatusDialog()
@@ -209,6 +208,11 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
             }
             true
         }
+    }
+
+    private fun enableTextSelection() {
+        session?.enableTextSelection()
+        snack(getString(R.string.text_selection_enabled))
     }
 
     private fun setupBanners() {
@@ -587,7 +591,6 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
         }
         fullscreen = enabled
         toolbar.isVisible = !enabled
-        fullscreenBar.isVisible = enabled
         if (enabled) {
             hideSystemBars()
         } else {
@@ -652,9 +655,11 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
 
     private fun openExternalLink(uri: Uri) {
         val useCustomTabs = AppGraph.settings.current.value.useChromeCustomTabs
-        if (!ExternalLinkHandler.open(this, uri, useCustomTabs)) {
-            snack(getString(R.string.main_open_external_failed))
-        }
+        if (useCustomTabs && ExternalLinkHandler.openInCustomTab(this, uri)) return
+        if (!useCustomTabs && ExternalLinkHandler.open(this, uri, false)) return
+        if (TemporaryWebActivity.start(this, uri)) return
+        if (ExternalLinkHandler.open(this, uri, false)) return
+        snack(getString(R.string.main_open_external_failed))
     }
 
     private fun navigateSafely(rawUrl: String) {

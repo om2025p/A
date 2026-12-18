@@ -2,6 +2,7 @@ package dev.openhands.cloud.web
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Message
 import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -21,6 +22,7 @@ class OpenHandsChromeClient(
             params: FileChooserParams,
             callback: ValueCallback<Array<Uri>>,
         ): Boolean
+        fun onCreateWindow(resultMsg: Message): Boolean
     }
 
     override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -60,6 +62,6 @@ class OpenHandsChromeClient(
         view: WebView,
         isDialog: Boolean,
         isUserGesture: Boolean,
-        resultMsg: android.os.Message,
-    ): Boolean = false
+        resultMsg: Message,
+    ): Boolean = callbacks.onCreateWindow(resultMsg)
 }

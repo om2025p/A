@@ -17,15 +17,16 @@
 ## مشخصات سریع
 
 - بسته: `dev.openhands.cloud`
-- نسخه: `1.2.0` / `versionCode 3`
+- نسخه: `1.3.0` / `versionCode 4`
 - حداقل اندروید: ۸.۰ (API 26)
 - هدف: اندروید ۱۵ (API 35)
-- APK: [`dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk`](../dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk)
+- APK: [`dist/OpenHands-Cloud-Dedicated-1.3.0-release.apk`](../dist/OpenHands-Cloud-Dedicated-1.3.0-release.apk)
 - هش نصب: [`INSTALL-HASH.txt`](../INSTALL-HASH.txt)
 - سورس کامل: همین شاخه، پوشهٔ `app/` و فایل‌های Gradle
 
-## تغییرات ۱.۲.۰
+## تغییرات ۱.۳.۰
 
-- WebView سنگین‌تر: `largeHeap`، `offscreenPreRaster`، پخش رسانه بدون لمس اضافی و pinch-zoom.
-- نوار تمام‌صفحهٔ مستقل: دکمهٔ خروج دیگر روی محتوای WebView همپوشانی ندارد.
-- لینک‌های عمومی `all-hands.dev` و `docs.all-hands.dev` در Chrome Custom Tabs باز می‌شوند.
+- انتخاب و کپی متن با لمس طولانی و گزینهٔ «انتخاب و کپی متن» در منو.
+- لینک‌های `target=_blank` و `window.open` به Custom Tabs یا تب WebView داخلی هدایت می‌شوند.
+- اگر Custom Tabs باز نشود، `TemporaryWebActivity` لینک HTTPS را با همان کوکی‌ها در یک تب داخلی باز می‌کند.
+- حالت تمام‌صفحه بدون دکمهٔ شناور؛ خروج با یک بار زدن دکمهٔ بازگشت گوشی.

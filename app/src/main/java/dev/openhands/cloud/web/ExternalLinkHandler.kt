@@ -19,9 +19,15 @@ object ExternalLinkHandler {
      * stay untouched. Everything else keeps the normal system-intent path.
      */
     fun open(context: Context, uri: Uri, useChromeCustomTab: Boolean = false): Boolean {
-        if (useChromeCustomTab && isHttp(uri) && openInChromeCustomTab(context, uri)) return true
+        if (useChromeCustomTab && openInCustomTab(context, uri)) return true
         return openWithSystemIntent(context, uri)
     }
+
+    fun openInCustomTab(context: Context, uri: Uri): Boolean =
+        isHttp(uri) && openInChromeCustomTab(context, uri)
+
+    fun isHttp(uri: Uri): Boolean =
+        uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https")
 
     private fun openInChromeCustomTab(context: Context, uri: Uri): Boolean {
         val packageName = runCatching {
@@ -55,9 +61,6 @@ object ExternalLinkHandler {
             true
         }.getOrDefault(false)
     }
-
-    private fun isHttp(uri: Uri): Boolean =
-        uri.scheme?.lowercase(Locale.ROOT) in setOf("http", "https")
 
     private fun buildIntent(uri: Uri): Intent? {
         return when (uri.scheme?.lowercase(Locale.ROOT)) {

@@ -15,7 +15,7 @@
 
 ## Lint
 
-`:app:lintRelease` → ۰ error، ۷ warning.
+`:app:lintRelease` → ۰ error، ۸ warning.
 
 ## build
 
@@ -34,5 +34,7 @@
 - از بین رفتن WebView Renderer
 - دریافت خطای `Sandbox no longer available`
 - باز شدن لینک خارجی در Chrome Custom Tabs
-- ورود/خروج از حالت تمام‌صفحه و نبود همپوشانی دکمهٔ خروج
+- باز شدن لینک `target=_blank` در Custom Tabs یا تب WebView داخلی
+- انتخاب و کپی متن با لمس طولانی
+- ورود/خروج از حالت تمام‌صفحه با یک بار زدن بازگشت
 - باز کردن یک صفحهٔ سنگین/بازی WebGL و بررسی رفتار

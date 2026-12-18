@@ -10,9 +10,9 @@
 
 | مورد | مسیر |
 |---|---|
-| APK قابل نصب (Release، امضاشده) | `dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk` |
-| SHA-256 همین APK | `dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk.sha256` |
-| سورس کامل (ZIP، بدون keystore) | `dist/OpenHands-Cloud-Dedicated-1.2.0-source.zip` |
+| APK قابل نصب (Release، امضاشده) | `dist/OpenHands-Cloud-Dedicated-1.3.0-release.apk` |
+| SHA-256 همین APK | `dist/OpenHands-Cloud-Dedicated-1.3.0-release.apk.sha256` |
+| سورس کامل (ZIP، بدون keystore) | `dist/OpenHands-Cloud-Dedicated-1.3.0-source.zip` |
 | خروجی مستقیم Gradle | `app/build/outputs/apk/release/app-release.apk` |
 | APK دیباگ | `app/build/outputs/apk/debug/app-debug.apk` |
 | سورس کامل در workspace | همین مخزن (`/workspace/project`) |
@@ -24,8 +24,8 @@
 - `applicationId`: `dev.openhands.cloud`
 - `minSdk`: 26 (Android 8.0)
 - `targetSdk` / `compileSdk`: 35
-- `versionName`: `1.2.0`
-- `versionCode`: `3`
+- `versionName`: `1.3.0`
+- `versionCode`: `4`
 - امضا: keystore محلی `release.keystore` (4096-bit RSA) + `keystore.properties` (هر دو gitignored)
 
 > APK موجود با keystore محلی همین محیط امضا شده است. برای انتشار در Google Play، keystore و رمزهای خودتان را جایگزین کنید و اطلاعات امضا را در جای امن نگه دارید. بدون همان keystore، به‌روزرسانی APK نصب‌شده ممکن نیست.
@@ -100,7 +100,8 @@
   - بازیابی خودکار، تشخیص Sandbox، فاصلهٔ بررسی، Pause Timers، Auto Retry
   - لینک‌های خارجی، Chrome Custom Tabs، جلوگیری از اسکرین‌شات، پاک‌سازی کامل نشست
   - نسخه و توضیح محدودیت سرور
-- منوی «تمام‌صفحه» برای پنهان‌کردن نوار ابزار اصلی و نوارهای سیستم. یک نوار باریک مستقل در بالای صفحه نمایش داده می‌شود که دکمهٔ خروج را در خود دارد و روی محتوای WebView همپوشانی نمی‌کند؛ خروج با همان دکمه یا دکمهٔ بازگشت.
+- منوی «تمام‌صفحه» برای پنهان‌کردن نوار ابزار اصلی و نوارهای سیستم. هیچ دکمهٔ شناوری روی محتوا نیست؛ خروج با یک بار زدن دکمهٔ بازگشت گوشی انجام می‌شود.
+- انتخاب و کپی متن: با لمس طولانی متن، انتخاب و Copy بومی اندروید فعال است. گزینهٔ «انتخاب و کپی متن» در منو هم CSS/JS لازم را دوباره اعمال می‌کند.
 - خود OpenHands دستکاری نمی‌شود؛ هیچ CSS/JS تزریقی برای تغییر رابط سایت وجود ندارد. تنها اسکریپت‌ها read-only برای تشخیص و اسکرول هستند.
 
 ### ۷) امنیت
@@ -123,17 +124,19 @@
 - مجوز `WRITE_EXTERNAL_STORAGE` فقط برای API ≤ 28.
 - لینک‌های خارجیِ کاربر (کلیک واقعی) به‌صورت پیش‌فرض در **Chrome Custom Tabs** باز می‌شوند؛ بنابراین WebView گفتگو و نشست آن دست‌نخورده می‌ماند.
 - لینک‌های عمومی صفحهٔ اصلی مانند `docs.all-hands.dev`، `www.all-hands.dev` و `all-hands.dev` هم در تب موقت باز می‌شوند؛ فقط میزبان اصلی `app.all-hands.dev` و مسیرهای احراز هویت داخل WebView می‌مانند.
-- اگر Chrome نصب نباشد، همان لینک با مرورگر پیش‌فرض باز می‌شود. این رفتار در تنظیمات با کلید «استفاده از Chrome Custom Tabs برای صفحات موقت» قابل خاموش‌کردن است.
+- لینک‌هایی که با `target=_blank` یا `window.open` باز می‌شوند هم گرفته می‌شوند و به Custom Tabs یا تب WebView داخلی هدایت می‌شوند.
+- اگر Chrome Custom Tabs در دسترس نباشد یا باز نشود، لینک HTTPS در یک **تب WebView داخلی** با همان کوکی‌ها و نشست باز می‌شود؛ بنابراین لینک بی‌پاسخ نمی‌ماند.
+- اگر Chrome نصب نباشد، لینک HTTPS ابتدا در تب WebView داخلی باز می‌شود و در صورت ناموفق بودن، مرورگر پیش‌فرض جایگزین می‌شود. این رفتار در تنظیمات با کلید «استفاده از Chrome Custom Tabs برای صفحات موقت» قابل خاموش‌کردن است.
 - صفحات احراز هویت (GitHub، Google، GitLab، Bitbucket، Microsoft، Apple، Keycloak) و مسیرهای login/OAuth همچنان داخل WebView می‌مانند تا نشست ورود حفظ شود. ریدایرکت‌های بدون کلیک کاربر هم داخل WebView اجرا می‌شوند.
 - `intent://` فقط به http/https خارجی و بدون Component دلخواه تبدیل می‌شود.
 
 ### ۹) Chrome Custom Tabs و حالت تمام‌صفحه
 
 - `androidx.browser` فقط برای لینک‌های خارجیِ http/https که کاربر روی آن‌ها کلیک می‌کند استفاده می‌شود؛ صفحات اصلی `app.all-hands.dev`، لینک‌های احراز هویت و ریدایرکت‌های OAuth در WebView می‌مانند.
-- Chrome با `CustomTabsClient.getPackageName(..., listOf("com.android.chrome"), true)` انتخاب می‌شود؛ اگر در دسترس نباشد، مرورگر پیش‌فرض جایگزین می‌شود.
+- Chrome با `CustomTabsClient.getPackageName(..., listOf("com.android.chrome"), true)` انتخاب می‌شود؛ اگر در دسترس نباشد یا باز نشود، تب WebView داخلی و سپس مرورگر پیش‌فرض جایگزین می‌شوند.
 - Custom Tabs کوکی‌های WebView را به اشتراک نمی‌گذارد. این عمداً برای «صفحات موقت» است؛ برای ورود به حساب، صفحهٔ احراز هویت در WebView باز می‌شود.
 - حالت تمام‌صفحه از منوی اصلی فعال می‌شود: نوار ابزار اصلی و نوارهای وضعیت/ناوبری پنهان می‌شوند و WebView فضای بیشتری می‌گیرد.
-- خروج با دکمهٔ خروج داخل نوار بالای تمام‌صفحه یا دکمهٔ بازگشت انجام می‌شود؛ این نوار بخشی از چیدمان است و روی محتوا همپوشانی ندارد.
+- خروج با یک بار زدن دکمهٔ بازگشت گوشی انجام می‌شود؛ هیچ دکمهٔ شناور یا نواری روی محتوا همپوشانی ندارد.
 - وضعیت تمام‌صفحه در `savedInstanceState` ذخیره می‌شود و چرخش صفحه یا بازگشت از Custom Tabs باعث Reload نمی‌شود.
 
 ---
@@ -148,6 +151,20 @@
 - WebGL/WebGL2 توسط WebView سیستمی و GPU تأمین می‌شود؛ برنامه آن را غیرفعال نمی‌کند.
 - محدودیت صادقانه: قدرت واقعی WebGL به نسخهٔ WebView سیستمی، GPU، RAM و سیاست سازندهٔ گوشی وابسته است. `largeHeap` تضمین نامحدود حافظه نیست و بازی‌های بسیار سنگین ممکن است Renderer را از کار بیندازند؛ مسیر بازیابی Renderer همچنان فعال است.
 
+### ۱۱) انتخاب و کپی متن
+
+- پس از پایان هر صفحه، `TextSelectionSupport` با `evaluateJavascript` قواعد `user-select: text !important` را روی صفحه اعمال می‌کند.
+- کلاس‌های `select-none` و هندلرهای `contextmenu`/`selectstart` صفحه تا حد امکان خنثی می‌شوند تا انتخاب بومی WebView کار کند.
+- گزینهٔ «انتخاب و کپی متن» در منوی اصلی همان عملیات را دوباره اجرا می‌کند و راهنما نشان می‌دهد.
+- هیچ JavaScript Bridge ثبت نمی‌شود؛ صفحه نمی‌تواند به کد بومی دسترسی بگیرد.
+- محدودیت: متن داخل canvas، بازی سه‌بعدی، iframeهای cross-origin یا Shadow DOM ممکن است قابل انتخاب نباشد؛ این محدودیت WebView است.
+
+### ۱۲) تب WebView داخلی برای لینک‌های بدون Custom Tabs
+
+- اگر Custom Tabs باز نشود، `TemporaryWebActivity` یک WebView دوم با همان پروفایل کوکی و نشست باز می‌کند.
+- این تب نوار ابزار، دکمهٔ بازگشت و نوار پیشرفت دارد و با بستن آن، WebView اصلی و گفتگو دست‌نخورده می‌ماند.
+- این تب فقط برای HTTPS است و خطای SSL را bypass نمی‌کند.
+
 ## معماری
 
 ```
@@ -161,6 +178,7 @@ OpenHandsApp
      │   ├─ banners / native error overlay / toolbar / fullscreen mode
      │   └─ file chooser + DownloadManager + Chrome Custom Tabs
      ├─ SettingsActivity (Persian settings)
+     ├─ TemporaryWebActivity (fallback in-app WebView tab)
      └─ SessionService (foreground specialUse, notification, network, wakelock)
 ```
 

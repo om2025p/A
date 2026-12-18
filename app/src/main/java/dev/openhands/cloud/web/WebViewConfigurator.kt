@@ -23,7 +23,7 @@ object WebViewConfigurator {
             domStorageEnabled = true
             databaseEnabled = true
             javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(true)
             allowFileAccess = false
             allowContentAccess = false
             @Suppress("DEPRECATION")

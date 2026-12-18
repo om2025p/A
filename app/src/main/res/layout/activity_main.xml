@@ -21,16 +21,6 @@
         app:subtitle="@string/toolbar_subtitle_default"
         app:title="@string/toolbar_title" />
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/fullscreenBar"
-        style="@style/Widget.OpenHands.Toolbar"
-        android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:visibility="gone"
-        app:navigationContentDescription="@string/cd_exit_fullscreen"
-        app:navigationIcon="@drawable/ic_fullscreen_exit"
-        app:title="@string/fullscreen_title" />
-
     <include
         android:id="@+id/offlineBanner"
         layout="@layout/view_offline_banner"

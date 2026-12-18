@@ -12,7 +12,10 @@
     <string name="menu_open_conversations">فهرست گفتگوها</string>
     <string name="menu_save_snapshot">ذخیره وضعیت</string>
     <string name="menu_fullscreen">تمام‌صفحه</string>
-    <string name="fullscreen_title">تمام‌صفحه</string>
+    <string name="menu_select_text">انتخاب و کپی متن</string>
+    <string name="text_selection_enabled">حالت انتخاب متن فعال شد؛ متن را لمس و نگه دارید و Copy را بزنید.</string>
+    <string name="temporary_tab_title">تب موقت</string>
+    <string name="temporary_tab_ssl_error">خطای امنیتی SSL؛ صفحهٔ موقت بسته شد.</string>
 
     <string name="action_open">باز کردن</string>
     <string name="action_stop">توقف</string>
@@ -187,8 +190,7 @@
     <string name="main_exit_body">نشست ذخیره می‌شود و در اجرای بعدی بازیابی می‌شود.</string>
     <string name="main_exit_confirm">خروج</string>
     <string name="main_open_external_failed">برنامه‌ای برای باز کردن این لینک پیدا نشد</string>
-    <string name="cd_exit_fullscreen">خروج از حالت تمام‌صفحه</string>
-    <string name="fullscreen_entered">حالت تمام‌صفحه فعال شد؛ برای خروج دکمهٔ خروج در نوار بالا یا بازگشت را بزنید.</string>
+    <string name="fullscreen_entered">حالت تمام‌صفحه فعال شد؛ برای خروج یک بار دکمهٔ بازگشت گوشی را بزنید.</string>
     <string name="fullscreen_exited">از حالت تمام‌صفحه خارج شدید.</string>
     <string name="main_http_blocked">اتصال ناامن HTTP مسدود شد</string>
     <string name="main_download_started">دانلود آغاز شد</string>

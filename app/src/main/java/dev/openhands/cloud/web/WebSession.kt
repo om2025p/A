@@ -1,15 +1,18 @@
 package dev.openhands.cloud.web
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.content.ComponentCallbacks2
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
+import android.os.Message
 import android.os.Looper
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebStorage
 import android.webkit.WebViewClient
@@ -400,9 +403,10 @@ class WebSession(
         val raw = uri.toString()
         return when (uri.scheme?.lowercase()) {
             "https" -> {
+                val currentSettings = settings.current.value
                 if (hasGesture && OpenHandsUrls.shouldOpenExternally(
                         raw,
-                        settings.current.value.openExternalLinksExternally,
+                        currentSettings.openExternalLinksExternally || currentSettings.useChromeCustomTabs,
                     )
                 ) {
                     listener.onExternalUrl(uri)
@@ -429,6 +433,21 @@ class WebSession(
         }
     }
 
+    fun enableTextSelection() {
+        webView?.let { TextSelectionSupport.enable(it) }
+    }
+
+    fun openNewWindow(uri: Uri) {
+        val raw = uri.toString()
+        val keepInMain = OpenHandsUrls.isHttps(raw) &&
+            !OpenHandsUrls.shouldOpenExternally(raw, openExternalLinks = true)
+        if (keepInMain) {
+            loadUrl(raw)
+        } else {
+            listener.onExternalUrl(uri)
+        }
+    }
+
     private fun handlePageStarted(url: String) {
         if (destroyed || url.startsWith("about:")) return
         currentUrl = url
@@ -447,6 +466,7 @@ class WebSession(
 
     private fun handlePageFinished(url: String) {
         if (destroyed || url.startsWith("about:")) return
+        webView?.let { TextSelectionSupport.enable(it) }
         currentUrl = url
         if (hadMainFrameError) {
             pageReady = false
@@ -829,6 +849,39 @@ class WebSession(
             callback: android.webkit.ValueCallback<Array<Uri>>,
         ): Boolean {
             listener.onFileChooserRequested(params, callback)
+            return true
+        }
+
+        override fun onCreateWindow(resultMsg: Message): Boolean {
+            val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+            val probe = WebView(activity)
+            WebViewConfigurator.configure(probe, activity)
+            var handled = false
+
+            fun route(uri: Uri) {
+                if (handled) return
+                handled = true
+                probe.stopLoading()
+                mainHandler.post { runCatching { probe.destroy() } }
+                openNewWindow(uri)
+            }
+
+            probe.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): Boolean {
+                    route(request.url)
+                    return true
+                }
+
+                override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                    if (!url.isNullOrBlank() && url != "about:blank") route(Uri.parse(url))
+                }
+            }
+            transport.webView = probe
+            resultMsg.sendToTarget()
+            mainHandler.postDelayed({ if (!handled) runCatching { probe.destroy() } }, 5_000L)
             return true
         }
     }
