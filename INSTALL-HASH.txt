@@ -1,0 +1,16 @@
+# هش نصب OpenHands Cloud Dedicated
+
+برنامه: OpenHands Cloud Dedicated
+بسته: dev.openhands.cloud
+نسخه: 1.1.0 (versionCode 2)
+حداقل اندروید: 8.0 (API 26)
+فایل APK: dist/OpenHands-Cloud-Dedicated-1.1.0-release.apk
+
+SHA-256 فایل APK:
+4045a97dd03437933931863288a3fa89e4cf2f06fd5b02f83cc76d440197bb9b
+
+SHA-256 گواهی امضا:
+ed01e0196173f60254208c090b9ccca071d729317ee4533b4500d8b8ba04e25f
+
+بررسی:
+sha256sum -c dist/OpenHands-Cloud-Dedicated-1.1.0-release.apk.sha256

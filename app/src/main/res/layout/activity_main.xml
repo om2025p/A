@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    tools:context=".MainActivity">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        style="@style/Widget.OpenHands.Toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        app:menu="@menu/menu_main"
+        app:navigationContentDescription="@string/cd_back"
+        app:navigationIcon="@drawable/ic_back"
+        app:subtitle="@string/toolbar_subtitle_default"
+        app:title="@string/toolbar_title" />
+
+    <include
+        android:id="@+id/offlineBanner"
+        layout="@layout/view_offline_banner"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/limitedBanner"
+        layout="@layout/view_limited_banner"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/sandboxBanner"
+        layout="@layout/view_sandbox_banner"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/rendererBanner"
+        layout="@layout/view_renderer_banner"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/restoreBanner"
+        layout="@layout/view_restore_banner"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/notificationPermissionBanner"
+        layout="@layout/view_notification_permission_banner"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/webContainer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/background">
+
+        <FrameLayout
+            android:id="@+id/webViewHost"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="top"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressBackgroundTint="@color/surface_variant"
+            android:progressTint="@color/accent"
+            android:visibility="gone" />
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fullscreenExitButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="12dp"
+            android:contentDescription="@string/cd_exit_fullscreen"
+            android:src="@drawable/ic_fullscreen_exit"
+            android:visibility="gone"
+            app:backgroundTint="@color/surface"
+            app:borderWidth="0dp"
+            app:fabSize="mini"
+            app:tint="@color/text_primary" />
+
+        <include
+            android:id="@+id/errorOverlay"
+            layout="@layout/view_error_overlay"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>
