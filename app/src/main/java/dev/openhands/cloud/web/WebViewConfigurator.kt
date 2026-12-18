@@ -32,7 +32,8 @@ object WebViewConfigurator {
             allowUniversalAccessFromFileURLs = false
             loadsImagesAutomatically = true
             blockNetworkImage = false
-            mediaPlaybackRequiresUserGesture = true
+            // Games and rich WebGL apps need audio to start without an extra tap.
+            mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             // Respect the server's cache headers. Forcing NO_CACHE would throw
             // away the SPA shell on every cold start; clearing is logout-only.
@@ -41,11 +42,13 @@ object WebViewConfigurator {
             @Suppress("DEPRECATION")
             saveFormData = false
             setSupportZoom(true)
-            builtInZoomControls = false
+            builtInZoomControls = true
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = false
             textZoom = 100
+            // Keep offscreen content rasterized for smoother heavy canvas/WebGL apps.
+            setOffscreenPreRaster(true)
             setSafeBrowsingEnabled(true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 setAlgorithmicDarkeningAllowed(false)

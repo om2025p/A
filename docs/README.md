@@ -17,9 +17,15 @@
 ## مشخصات سریع
 
 - بسته: `dev.openhands.cloud`
-- نسخه: `1.1.0` / `versionCode 2`
+- نسخه: `1.2.0` / `versionCode 3`
 - حداقل اندروید: ۸.۰ (API 26)
 - هدف: اندروید ۱۵ (API 35)
-- APK: [`dist/OpenHands-Cloud-Dedicated-1.1.0-release.apk`](../dist/OpenHands-Cloud-Dedicated-1.1.0-release.apk)
+- APK: [`dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk`](../dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk)
 - هش نصب: [`INSTALL-HASH.txt`](../INSTALL-HASH.txt)
 - سورس کامل: همین شاخه، پوشهٔ `app/` و فایل‌های Gradle
+
+## تغییرات ۱.۲.۰
+
+- WebView سنگین‌تر: `largeHeap`، `offscreenPreRaster`، پخش رسانه بدون لمس اضافی و pinch-zoom.
+- نوار تمام‌صفحهٔ مستقل: دکمهٔ خروج دیگر روی محتوای WebView همپوشانی ندارد.
+- لینک‌های عمومی `all-hands.dev` و `docs.all-hands.dev` در Chrome Custom Tabs باز می‌شوند.

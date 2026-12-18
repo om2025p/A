@@ -3,21 +3,21 @@
 ## فایل نصب
 
 ```text
-dist/OpenHands-Cloud-Dedicated-1.1.0-release.apk
+dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk
 ```
 
 ## نصب روی گوشی
 
 ```bash
-adb install -r dist/OpenHands-Cloud-Dedicated-1.1.0-release.apk
+adb install -r dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk
 ```
 
-این APK با همان keystore نسخهٔ ۱.۰.۰ امضا شده است؛ بنابراین روی نسخهٔ قبلی به‌روزرسانی می‌شود.
+این APK با همان keystore نسخه‌های قبلی امضا شده است؛ بنابراین روی نسخهٔ نصب‌شده به‌روزرسانی می‌شود.
 
 ## بررسی SHA-256
 
 ```bash
-sha256sum -c dist/OpenHands-Cloud-Dedicated-1.1.0-release.apk.sha256
+sha256sum -c dist/OpenHands-Cloud-Dedicated-1.2.0-release.apk.sha256
 ```
 
 یا:

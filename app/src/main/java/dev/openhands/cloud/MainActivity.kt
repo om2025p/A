@@ -31,7 +31,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.snackbar.Snackbar
 import dev.openhands.cloud.data.NetworkStatus
 import dev.openhands.cloud.data.PageStatus
@@ -84,7 +83,7 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
     private lateinit var notificationPermissionBanner: View
     private lateinit var notificationPermissionButton: MaterialButton
     private lateinit var notificationPermissionDismiss: MaterialButton
-    private lateinit var fullscreenExitButton: FloatingActionButton
+    private lateinit var fullscreenBar: MaterialToolbar
 
     private var session: WebSession? = null
     private var resumed = false
@@ -175,7 +174,7 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
         notificationPermissionBanner = findViewById(R.id.notificationPermissionBanner)
         notificationPermissionButton = findViewById(R.id.notificationPermissionButton)
         notificationPermissionDismiss = findViewById(R.id.notificationPermissionDismiss)
-        fullscreenExitButton = findViewById(R.id.fullscreenExitButton)
+        fullscreenBar = findViewById(R.id.fullscreenBar)
     }
 
     private fun applyInsets() {
@@ -196,6 +195,7 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
 
     private fun setupToolbar() {
         toolbar.setNavigationOnClickListener { handleBack() }
+        fullscreenBar.setNavigationOnClickListener { setFullscreen(false) }
         toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_reload -> confirmReload()
@@ -243,7 +243,6 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
             notificationBannerDismissed = true
             notificationPermissionBanner.isVisible = false
         }
-        fullscreenExitButton.setOnClickListener { setFullscreen(false) }
         errorRetryButton.setOnClickListener { performRecover() }
         errorConversationsButton.setOnClickListener { session?.goToConversations() }
         errorNetworkSettingsButton.setOnClickListener { openWirelessSettings() }
@@ -588,7 +587,7 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
         }
         fullscreen = enabled
         toolbar.isVisible = !enabled
-        fullscreenExitButton.isVisible = enabled
+        fullscreenBar.isVisible = enabled
         if (enabled) {
             hideSystemBars()
         } else {

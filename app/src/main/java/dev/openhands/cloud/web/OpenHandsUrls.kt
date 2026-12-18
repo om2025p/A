@@ -122,8 +122,16 @@ object OpenHandsUrls {
         if (!openExternalLinks) return false
         val uri = parse(raw) ?: return true
         if (!uri.scheme.equals("https", ignoreCase = true)) return true
-        if (isOpenHandsHost(uri.host)) return false
+        if (isOpenHandsHost(uri.host)) return isPublicOpenHandsHost(uri.host)
         return !isAuthNavigation(uri)
+    }
+
+    private fun isPublicOpenHandsHost(host: String?): Boolean {
+        val normalized = host?.lowercase(Locale.ROOT) ?: return false
+        return normalized == "all-hands.dev" ||
+            normalized == "www.all-hands.dev" ||
+            normalized == "docs.all-hands.dev" ||
+            normalized == "blog.all-hands.dev"
     }
 
     private fun isAuthNavigation(uri: URI): Boolean {

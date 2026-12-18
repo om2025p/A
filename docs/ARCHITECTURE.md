@@ -14,7 +14,7 @@ OpenHandsApp
          │   ├─ OpenHandsChromeClient
          │   ├─ WebSession
          │   ├─ بنرها و صفحهٔ خطای بومی
-         │   ├─ حالت تمام‌صفحه
+         │   ├─ نوار مستقل حالت تمام‌صفحه
          │   └─ دانلود، فایل‌چوزر و Chrome Custom Tabs
          ├─ SettingsActivity
          └─ SessionService (Foreground، specialUse)
@@ -28,6 +28,14 @@ OpenHandsApp
 - URL، عنوان، اسکرول و وضعیت Sandbox در snapshot.
 - کوکی‌ها، DOM Storage، IndexedDB و کش HTTP فعال.
 
+## WebView سنگین
+
+- `hardwareAccelerated` و `largeHeap` در Manifest.
+- `setOffscreenPreRaster(true)` برای canvas/WebGL.
+- `mediaPlaybackRequiresUserGesture=false` برای بازی‌ها و کتابخانه‌های تعاملی.
+- `useWideViewPort=true` و zoom فعال؛ `loadWithOverviewMode` خاموش تا رابط OpenHands بازچینش نشود.
+- WebGL/WebGL2 توسط WebView سیستمی و GPU تأمین می‌شود.
+
 ## خطا و Sandbox
 
 - `ErrorClassifier` خطای شبکه، DNS، Timeout، SSL، HTTP، Renderer و Safe Browsing را جدا می‌کند.
@@ -37,6 +45,6 @@ OpenHandsApp
 
 ## Chrome Custom Tabs و تمام‌صفحه
 
-- لینک خارجیِ کلیک‌شده در Chrome Custom Tabs باز می‌شود.
-- OpenHands، مسیرهای احراز هویت و ریدایرکت‌های OAuth در WebView می‌مانند.
-- حالت تمام‌صفحه نوار ابزار و نوارهای سیستم را پنهان می‌کند؛ خروج با دکمهٔ شناور یا بازگشت.
+- لینک خارجیِ کلیک‌شده و لینک‌های عمومی `all-hands.dev` در Chrome Custom Tabs باز می‌شوند.
+- `app.all-hands.dev`، مسیرهای احراز هویت و ریدایرکت‌های OAuth در WebView می‌مانند.
+- نوار تمام‌صفحه بخشی از چیدمان است؛ دکمهٔ خروج روی محتوا همپوشانی ندارد.
