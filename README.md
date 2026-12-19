@@ -10,9 +10,9 @@
 
 | مورد | مسیر |
 |---|---|
-| APK قابل نصب (Release، امضاشده) | `dist/OpenHands-Cloud-Dedicated-1.3.0-release.apk` |
-| SHA-256 همین APK | `dist/OpenHands-Cloud-Dedicated-1.3.0-release.apk.sha256` |
-| سورس کامل (ZIP، بدون keystore) | `dist/OpenHands-Cloud-Dedicated-1.3.0-source.zip` |
+| APK قابل نصب (Release، امضاشده) | `dist/OpenHands-Cloud-Dedicated-1.4.0-release.apk` |
+| SHA-256 همین APK | `dist/OpenHands-Cloud-Dedicated-1.4.0-release.apk.sha256` |
+| سورس کامل (ZIP، بدون keystore) | `dist/OpenHands-Cloud-Dedicated-1.4.0-source.zip` |
 | خروجی مستقیم Gradle | `app/build/outputs/apk/release/app-release.apk` |
 | APK دیباگ | `app/build/outputs/apk/debug/app-debug.apk` |
 | سورس کامل در workspace | همین مخزن (`/workspace/project`) |
@@ -24,8 +24,8 @@
 - `applicationId`: `dev.openhands.cloud`
 - `minSdk`: 26 (Android 8.0)
 - `targetSdk` / `compileSdk`: 35
-- `versionName`: `1.3.0`
-- `versionCode`: `4`
+- `versionName`: `1.4.0`
+- `versionCode`: `5`
 - امضا: keystore محلی `release.keystore` (4096-bit RSA) + `keystore.properties` (هر دو gitignored)
 
 > APK موجود با keystore محلی همین محیط امضا شده است. برای انتشار در Google Play، keystore و رمزهای خودتان را جایگزین کنید و اطلاعات امضا را در جای امن نگه دارید. بدون همان keystore، به‌روزرسانی APK نصب‌شده ممکن نیست.
@@ -124,6 +124,7 @@
 - مجوز `WRITE_EXTERNAL_STORAGE` فقط برای API ≤ 28.
 - لینک‌های خارجیِ کاربر (کلیک واقعی) به‌صورت پیش‌فرض در **Chrome Custom Tabs** باز می‌شوند؛ بنابراین WebView گفتگو و نشست آن دست‌نخورده می‌ماند.
 - لینک‌های عمومی صفحهٔ اصلی مانند `docs.all-hands.dev`، `www.all-hands.dev` و `all-hands.dev` هم در تب موقت باز می‌شوند؛ فقط میزبان اصلی `app.all-hands.dev` و مسیرهای احراز هویت داخل WebView می‌مانند.
+- لینک‌های پیش‌نمایش Sandbox مانند `work-1-....prod-runtime.all-hands.dev/view/...` به‌صورت اجباری در Chrome Custom Tabs باز می‌شوند؛ حتی اگر گزینهٔ لینک خارجی خاموش باشد.
 - لینک‌هایی که با `target=_blank` یا `window.open` باز می‌شوند هم گرفته می‌شوند و به Custom Tabs یا تب WebView داخلی هدایت می‌شوند.
 - اگر Chrome Custom Tabs در دسترس نباشد یا باز نشود، لینک HTTPS در یک **تب WebView داخلی** با همان کوکی‌ها و نشست باز می‌شود؛ بنابراین لینک بی‌پاسخ نمی‌ماند.
 - اگر Chrome نصب نباشد، لینک HTTPS ابتدا در تب WebView داخلی باز می‌شود و در صورت ناموفق بودن، مرورگر پیش‌فرض جایگزین می‌شود. این رفتار در تنظیمات با کلید «استفاده از Chrome Custom Tabs برای صفحات موقت» قابل خاموش‌کردن است.

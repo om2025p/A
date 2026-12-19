@@ -404,9 +404,12 @@ class WebSession(
         return when (uri.scheme?.lowercase()) {
             "https" -> {
                 val currentSettings = settings.current.value
-                if (hasGesture && OpenHandsUrls.shouldOpenExternally(
+                val forcePreviewTab = OpenHandsUrls.isRuntimePreviewHost(uri.host)
+                if ((hasGesture || forcePreviewTab) && OpenHandsUrls.shouldOpenExternally(
                         raw,
-                        currentSettings.openExternalLinksExternally || currentSettings.useChromeCustomTabs,
+                        forcePreviewTab ||
+                            currentSettings.openExternalLinksExternally ||
+                            currentSettings.useChromeCustomTabs,
                     )
                 ) {
                     listener.onExternalUrl(uri)

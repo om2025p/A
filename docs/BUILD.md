@@ -34,7 +34,7 @@ keyPassword=...
 
 برای build بدون امضا یا debug از `:app:assembleDebug` استفاده کنید.
 
-## وضعیت build نسخهٔ ۱.۳.۰
+## وضعیت build نسخهٔ ۱.۴.۰
 
 - `:app:testDebugUnitTest` → ۲۸ تست، ۰ خطا
 - `:app:lintRelease` → ۰ error، ۸ warning

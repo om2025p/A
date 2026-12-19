@@ -655,8 +655,9 @@ class MainActivity : AppCompatActivity(), WebSession.Listener {
 
     private fun openExternalLink(uri: Uri) {
         val useCustomTabs = AppGraph.settings.current.value.useChromeCustomTabs
-        if (useCustomTabs && ExternalLinkHandler.openInCustomTab(this, uri)) return
-        if (!useCustomTabs && ExternalLinkHandler.open(this, uri, false)) return
+        val forcePreviewTab = OpenHandsUrls.isRuntimePreviewHost(uri.host)
+        if ((useCustomTabs || forcePreviewTab) && ExternalLinkHandler.openInCustomTab(this, uri)) return
+        if (!useCustomTabs && !forcePreviewTab && ExternalLinkHandler.open(this, uri, false)) return
         if (TemporaryWebActivity.start(this, uri)) return
         if (ExternalLinkHandler.open(this, uri, false)) return
         snack(getString(R.string.main_open_external_failed))

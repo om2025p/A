@@ -1,2 +1,2 @@
-ca19b701dd5ae6c093e679f36b8774e429ce9a42a437eb0616f5d9c7b8a23d76  dist/OpenHands-Cloud-Dedicated-1.3.0-release.apk
-7aaad8de7c4d90812e363ae1193d7892af75762fa1d9af98f21f337353eebc52  dist/OpenHands-Cloud-Dedicated-1.3.0-source.zip
+03b167756f43be4443eeb8222a393d2493960d61b7134ce3af24b9353f178493  dist/OpenHands-Cloud-Dedicated-1.4.0-release.apk
+062ecec622e4e420f8b493da6d2ec5797e7aef195ed891ed463898692dc70819  dist/OpenHands-Cloud-Dedicated-1.4.0-source.zip

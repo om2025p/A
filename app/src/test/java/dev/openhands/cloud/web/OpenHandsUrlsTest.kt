@@ -50,6 +50,12 @@ class OpenHandsUrlsTest {
         assertFalse(OpenHandsUrls.shouldOpenExternally("https://github.com/login", true))
         assertTrue(OpenHandsUrls.shouldOpenExternally("https://github.com/openhands/example", true))
         assertTrue(OpenHandsUrls.shouldOpenExternally("https://docs.all-hands.dev/usage", true))
+        assertTrue(
+            OpenHandsUrls.shouldOpenExternally(
+                "https://work-1-xxpklfazwttmyhsp.prod-runtime.all-hands.dev/view/characters.html",
+                true,
+            ),
+        )
         assertTrue(OpenHandsUrls.shouldOpenExternally("https://example.com/docs", true))
         assertFalse(OpenHandsUrls.shouldOpenExternally("https://example.com/docs", false))
     }

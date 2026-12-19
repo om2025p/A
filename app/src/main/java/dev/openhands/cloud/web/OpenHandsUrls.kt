@@ -53,6 +53,14 @@ object OpenHandsUrls {
         return normalized == "all-hands.dev" || normalized.endsWith(".all-hands.dev")
     }
 
+    fun isRuntimePreviewHost(host: String?): Boolean {
+        val normalized = host?.lowercase(Locale.ROOT) ?: return false
+        return normalized == "prod-runtime.all-hands.dev" ||
+            normalized.endsWith(".prod-runtime.all-hands.dev") ||
+            normalized == "runtime.all-hands.dev" ||
+            normalized.endsWith(".runtime.all-hands.dev")
+    }
+
     fun isAuthHost(host: String?): Boolean {
         val normalized = host?.lowercase(Locale.ROOT) ?: return false
         return authHosts.contains(normalized)
@@ -131,7 +139,8 @@ object OpenHandsUrls {
         return normalized == "all-hands.dev" ||
             normalized == "www.all-hands.dev" ||
             normalized == "docs.all-hands.dev" ||
-            normalized == "blog.all-hands.dev"
+            normalized == "blog.all-hands.dev" ||
+            isRuntimePreviewHost(normalized)
     }
 
     private fun isAuthNavigation(uri: URI): Boolean {

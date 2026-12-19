@@ -53,7 +53,7 @@ OpenHandsApp
 
 ## لینک‌ها و تمام‌صفحه
 
-- لینک خارجیِ کلیک‌شده و لینک‌های عمومی `all-hands.dev` در Chrome Custom Tabs باز می‌شوند.
+- لینک خارجیِ کلیک‌شده، لینک‌های عمومی `all-hands.dev` و میزبان‌های `*.prod-runtime.all-hands.dev` در Chrome Custom Tabs باز می‌شوند.
 - `target=_blank` و `window.open` با `WebChromeClient.onCreateWindow` گرفته می‌شوند.
 - اگر Custom Tabs باز نشود، `TemporaryWebActivity` یک تب WebView با همان کوکی‌ها باز می‌کند.
 - `app.all-hands.dev`، مسیرهای احراز هویت و ریدایرکت‌های OAuth در WebView اصلی می‌مانند.
