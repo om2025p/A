@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v75 — کاوشگر جهان</title>
+<title>World Explorer v76 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -15897,6 +15897,181 @@ OF();})();
     request: goLandscape,
     landscape: function () { return window.innerWidth > window.innerHeight; }
   };
+})();
+</script>
+<script>
+/* ==== v76: relief map panel ====
+   The player has to point at features ("the big gap") and text descriptions were not
+   enough, so this renders a hill-shaded top-down map straight from the height field
+   and reports the world coordinates of whatever is tapped. */
+(function () {
+  if (window.__weMapReady) return;
+  window.__weMapReady = true;
+
+  var N = 460;
+  var btn = document.createElement('button');
+  btn.id = 'weMapBtn';
+  btn.textContent = '🗺️ نقشه';
+  btn.style.cssText = 'position:fixed;top:10px;right:118px;z-index:99998;padding:9px 14px;' +
+    'border-radius:14px;border:2px solid rgba(255,255,255,.30);background:rgba(10,14,20,.72);' +
+    'color:#eef3f8;font:800 15px system-ui,Tahoma;cursor:pointer;touch-action:manipulation';
+  document.body.appendChild(btn);
+
+  var panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;inset:0;z-index:100001;display:none;flex-direction:column;' +
+    'align-items:center;justify-content:center;gap:8px;background:rgba(5,8,12,.95);padding:8px';
+  panel.innerHTML =
+    '<div style="display:flex;align-items:center;gap:12px;color:#e9eff5;font:800 14px system-ui,Tahoma">' +
+      '<span>نقشهٔ ارتفاعی — روی نقطهٔ مورد نظر بزن</span>' +
+      '<button id="weMapIn" style="padding:6px 12px;border-radius:10px;border:1px solid #4a5766;' +
+      'background:#1a212b;color:#e9eff5;font:800 17px system-ui,Tahoma">+</button>' +
+      '<button id="weMapOut" style="padding:6px 12px;border-radius:10px;border:1px solid #4a5766;' +
+      'background:#1a212b;color:#e9eff5;font:800 17px system-ui,Tahoma">-</button>' +
+      '<button id="weMapClose" style="padding:6px 12px;border-radius:10px;border:1px solid #4a5766;' +
+      'background:#1a212b;color:#e9eff5;font:800 14px system-ui,Tahoma">✕</button>' +
+    '</div>' +
+    '<canvas id="weMapCanvas" style="width:min(92vw,80vh);height:min(92vw,80vh);border-radius:12px;' +
+      'border:1px solid #38434f;touch-action:none;background:#0b0f14"></canvas>' +
+    '<div id="weMapInfo" style="color:#ffd86b;font:800 15px system-ui,Tahoma;text-align:center;' +
+      'min-height:22px">لمس کن تا مختصات را ببینیم</div>';
+  document.body.appendChild(panel);
+
+  var cv = panel.querySelector('#weMapCanvas');
+  var info = panel.querySelector('#weMapInfo');
+  var ctx = cv.getContext('2d');
+  var base = null, geo = null, pin = null, zoomLevel = 1, zoomCenter = null;
+
+  function build() {
+    var G = window.__game;
+    if (!G || !G.hf || !window.__weRoadPoint) return false;
+    var minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9, s, q;
+    for (s = 0; s <= 1.0001; s += 0.01) {
+      q = window.__weRoadPoint(s);
+      if (q[0] < minx) minx = q[0];
+      if (q[0] > maxx) maxx = q[0];
+      if (q[2] < minz) minz = q[2];
+      if (q[2] > maxz) maxz = q[2];
+    }
+    var cx = (minx + maxx) / 2, cz = (minz + maxz) / 2;
+    if (zoomCenter) { cx = zoomCenter[0]; cz = zoomCenter[1]; }
+    var span = Math.max(maxx - minx, maxz - minz) * 1.45 * zoomLevel;
+    var H = new Float32Array(N * N), hmin = 1e9, hmax = -1e9;
+    for (var j = 0; j < N; j++) {
+      for (var i = 0; i < N; i++) {
+        var x = cx - span / 2 + span * (i + 0.5) / N;
+        var z = cz - span / 2 + span * (j + 0.5) / N;
+        var h = G.hf.height(x, z);
+        if (!isFinite(h)) h = (hmin === 1e9 ? 0 : hmin);
+        H[j * N + i] = h;
+        if (h < hmin) hmin = h;
+        if (h > hmax) hmax = h;
+      }
+    }
+    geo = { minx: cx - span / 2, minz: cz - span / 2, cx: cx, cz: cz,
+            span: span, hmin: hmin, hmax: hmax, H: H };
+    cv.width = N; cv.height = N;
+    var img = ctx.createImageData(N, N), cell = span / N;
+    for (var j2 = 0; j2 < N; j2++) {
+      for (var i2 = 0; i2 < N; i2++) {
+        var k = j2 * N + i2;
+        var hx = H[j2 * N + Math.min(N - 1, i2 + 1)] - H[j2 * N + Math.max(0, i2 - 1)];
+        var hz = H[Math.min(N - 1, j2 + 1) * N + i2] - H[Math.max(0, j2 - 1) * N + i2];
+        var nx = -hx / (2 * cell), nz = -hz / (2 * cell);
+        var nl = Math.sqrt(nx * nx + 1 + nz * nz) || 1;
+        var shade = (nx * -0.55 + 0.72 + nz * -0.42) / nl;
+        shade = 0.34 + 0.66 * Math.max(0, Math.min(1, (shade + 0.30) / 1.10));
+        var t = (H[k] - hmin) / Math.max(1, hmax - hmin);
+        var r, g, b;
+        if (t > 0.74) { r = 238; g = 244; b = 250; }
+        else if (t > 0.46) { r = 152; g = 134; b = 112; }
+        else if (t > 0.22) { r = 192; g = 170; b = 128; }
+        else { r = 216; g = 198; b = 152; }
+        // 200 m contour lines read as depth on a still image
+        var lv = Math.floor(H[k] / 200);
+        var lvR = Math.floor(H[j2 * N + Math.min(N - 1, i2 + 1)] / 200);
+        var lvD = Math.floor(H[Math.min(N - 1, j2 + 1) * N + i2] / 200);
+        var cont = (lv !== lvR || lv !== lvD) ? 0.55 : 1;
+        var o = k * 4;
+        img.data[o] = r * shade * cont; img.data[o + 1] = g * shade * cont;
+        img.data[o + 2] = b * shade * cont; img.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    ctx.strokeStyle = '#1b2027'; ctx.lineWidth = 3.2; ctx.beginPath();
+    for (var si = 0; si <= 1.0001; si += 0.004) {
+      var pq = window.__weRoadPoint(si);
+      var rx = (pq[0] - geo.minx) / span * N, rz = (pq[2] - geo.minz) / span * N;
+      if (si === 0) ctx.moveTo(rx, rz); else ctx.lineTo(rx, rz);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#e7c14a'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.font = '9px system-ui';
+    for (var gx = Math.ceil(geo.minx / 1000) * 1000; gx < geo.minx + span; gx += 1000) {
+      var pxg = (gx - geo.minx) / span * N;
+      ctx.beginPath(); ctx.moveTo(pxg, 0); ctx.lineTo(pxg, N); ctx.stroke();
+      ctx.fillText(String(Math.round(gx / 1000)), pxg + 2, 10);
+    }
+    for (var gz = Math.ceil(geo.minz / 1000) * 1000; gz < geo.minz + span; gz += 1000) {
+      var pyg = (gz - geo.minz) / span * N;
+      ctx.beginPath(); ctx.moveTo(0, pyg); ctx.lineTo(N, pyg); ctx.stroke();
+      ctx.fillText(String(Math.round(gz / 1000)), 2, pyg - 3);
+    }
+    var top = window.__weRoadPoint(1), bot = window.__weRoadPoint(0);
+    function dot(p2, col, r2) {
+      var dx = (p2[0] - geo.minx) / span * N, dy = (p2[2] - geo.minz) / span * N;
+      ctx.beginPath(); ctx.arc(dx, dy, r2, 0, Math.PI * 2);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.strokeStyle = '#0b0f14'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    dot(top, '#ffffff', 4.5);
+    dot(bot, '#7ad1ff', 4.5);
+    base = ctx.getImageData(0, 0, N, N);
+    return true;
+  }
+  function drawPin() {
+    if (!base) return;
+    ctx.putImageData(base, 0, 0);
+    if (!pin) return;
+    ctx.beginPath(); ctx.arc(pin.px, pin.pz, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff3b30'; ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pin.px - 12, pin.pz); ctx.lineTo(pin.px + 12, pin.pz);
+    ctx.moveTo(pin.px, pin.pz - 12); ctx.lineTo(pin.px, pin.pz + 12);
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  function open() {
+    if (!base && !build()) { info.textContent = 'اول بازی را شروع کن'; }
+    panel.style.display = 'flex';
+    drawPin();
+    cv.style.width = cv.style.height = 'min(92vw,80vh)';
+  }
+  btn.addEventListener('click', open);
+  panel.querySelector('#weMapClose').addEventListener('click', function () {
+    panel.style.display = 'none';
+  });
+  function zoom(f) {
+    zoomLevel = Math.max(0.25, Math.min(4, zoomLevel * f));
+    if (pin) zoomCenter = [pin.x, pin.z];
+    if (build()) drawPin();
+  }
+  panel.querySelector('#weMapIn').addEventListener('click', function () { zoom(0.7); });
+  panel.querySelector('#weMapOut').addEventListener('click', function () { zoom(1 / 0.7); });
+  cv.addEventListener('pointerdown', function (ev) {
+    if (!geo) return;
+    var r = cv.getBoundingClientRect();
+    var px = (ev.clientX - r.left) / r.width * N;
+    var pz = (ev.clientY - r.top) / r.height * N;
+    var wx = geo.minx + (px / N) * geo.span;
+    var wz = geo.minz + (pz / N) * geo.span;
+    var h = window.__game.hf.height(wx, wz);
+    var top = window.__weRoadPoint(1);
+    var dist = Math.hypot(wx - top[0], wz - top[2]);
+    pin = { px: px, pz: pz, x: wx, z: wz };
+    drawPin();
+    info.textContent = 'X ' + Math.round(wx) + '   Z ' + Math.round(wz) +
+      '   ·   ارتفاع ' + Math.round(h) + ' متر   ·   ' + Math.round(dist) + ' متر از قله';
+  });
 })();
 </script>
 </body>
