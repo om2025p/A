@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v87 — کاوشگر جهان</title>
+<title>World Explorer v88 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -16150,6 +16150,7 @@ OF();})();
       var tail = 0;                                   // final run from the last leg back to the axis
       var amp = 60, tries = 0, total = 0;
       for (; tries < 60; tries++) {
+        tail = amp;                                  // the run from the last leg back to the axis
         var turnLen = n * Math.PI * W;
         var legs = n * 2 * amp;
         total = turnLen + legs + tail;
@@ -16332,7 +16333,9 @@ OF();})();
         var sp = (a1 + b1 + c1) / 2, ar = Math.sqrt(Math.max(0, sp*(sp-a1)*(sp-b1)*(sp-c1)));
         if (ar > 1e-5) minR = Math.min(minR, (a1*b1*c1) / (4*ar));
       }
-      return { len: len, maxGrade: maxG, minRadius: minR === 1e9 ? 0 : minR };
+      /* a straight run has no curvature at all: report it as effectively infinite,
+         otherwise verify() would reject a perfectly good straight road */
+      return { len: len, maxGrade: maxG, minRadius: minR === 1e9 ? 9999 : minR };
     }
 
     /* ---------- meshes ---------- */
@@ -16449,7 +16452,12 @@ OF();})();
     };
 
     API.clear = function () {
-      for (var i = 0; i < API.meshes.length; i++) { try { S.remove(API.meshes[i]); } catch (e) {} }
+      for (var i = 0; i < API.meshes.length; i++) {
+        var m = API.meshes[i];
+        try { S.remove(m); } catch (e) {}
+        try { if (m.geometry) m.geometry.dispose(); } catch (e) {}
+        try { if (m.material) m.material.dispose(); } catch (e) {}
+      }
       API.meshes = []; API.built = null;
     };
 
@@ -16619,8 +16627,9 @@ OF();})();
         setTimeout(function () {
           var r = API.build(A, B);
           var v = API.verify();
+          var radiusTxt = v.minRadius >= 9999 ? 'مستقیم' : (v.minRadius + ' m');
           info.textContent = r && r.ok
-            ? (Math.round(r.len / 1000) + ' km · شیب ' + v.maxGradePct + '% · شعاع ' + v.minRadius + ' m')
+            ? (Math.round(r.len / 1000) + ' km · شیب ' + v.maxGradePct + '% · شعاع ' + radiusTxt)
             : 'ساخته نشد';
           bb.textContent = '🛣 ساخت جاده';
           redraw();
@@ -16630,7 +16639,9 @@ OF();})();
       var cb = document.getElementById('weMapClear');
       if (cb) cb.addEventListener('click', function () {
         API.clear();
-        document.getElementById('weMapInfo').textContent = 'جاده حذف شد';
+        A = null; B = null;
+        setLabel('weMapA', null); setLabel('weMapB', null);
+        document.getElementById('weMapInfo').textContent = 'جاده و نقطه‌ها پاک شدند';
         redraw();
       });
 
