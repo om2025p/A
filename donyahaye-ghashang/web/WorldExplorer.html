@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v78 — کاوشگر جهان</title>
+<title>World Explorer v79 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -717,7 +717,7 @@ body.maped #mapEd3DHud{display:none}
     <div id="btnHandbrake" class="cbtn small2">دستی</div>
     <div id="btnIgnition" class="cbtn small2 ign">روشن/خاموش</div>
     <div id="btnExitCar" class="cbtn small2 exit">پیاده</div>
-    <div id="btnMap" class="cbtn small2 map">نقشه</div>
+    <div id="btnMap" class="cbtn small2 map" style="display:none">نقشه</div>
   </div>
 </div>
 
@@ -15916,6 +15916,8 @@ OF();})();
   btn.style.cssText = 'position:fixed;top:10px;right:118px;z-index:99998;padding:9px 14px;' +
     'border-radius:14px;border:2px solid rgba(255,255,255,.30);background:rgba(10,14,20,.72);' +
     'color:#eef3f8;font:800 15px system-ui,Tahoma;cursor:pointer;touch-action:manipulation';
+  // retired: map.html covers route design, the in-game panel is dead weight on a phone
+  btn.style.display = 'none';
   document.body.appendChild(btn);
 
   var panel = document.createElement('div');
