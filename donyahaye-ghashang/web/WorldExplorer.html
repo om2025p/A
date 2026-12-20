@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v71 — کاوشگر جهان</title>
+<title>World Explorer v72 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -15207,28 +15207,63 @@ OF();})();
       // instead of ending in a hard ring, and it reaches about 10 m.
       var T3 = window.__weThree;
       if (T3 && T3.CircleGeometry && T3.MeshBasicMaterial && T3.Mesh) {
-        var rings = [[10.0, 0.055], [7.2, 0.075], [4.4, 0.10], [2.3, 0.15]];
-        for (var ri = 0; ri < rings.length; ri++) {
-          var ring = new T3.Mesh(new T3.CircleGeometry(rings[ri][0], 30),
-            new T3.MeshBasicMaterial({ color: 0xff8a2b, transparent: true,
-              opacity: rings[ri][1], blending: 2, depthWrite: false }));
-          ring.rotation.x = -Math.PI / 2;
-          ring.position.set(x, y + 0.04 + ri * 0.012, z);
-          ring.renderOrder = 2 + ri;
-          G.scene.add(ring); fire.parts.push(ring);
+        var tex = glowTexture(T3);
+        if (tex) {
+          // One soft gradient disc: no edge, no rings, just a warm falloff to ~10 m.
+          var pool = new T3.Mesh(new T3.CircleGeometry(10, 36),
+            new T3.MeshBasicMaterial({ color: 0xffa14a, map: tex, transparent: true,
+              opacity: 0.55, blending: 2, depthWrite: false }));
+          pool.rotation.x = -Math.PI / 2;
+          pool.position.set(x, y + 0.05, z);
+          G.scene.add(pool); fire.parts.push(pool);
+          // Same gradient as a billboard, so the fire still reads from far away.
+          var halo2 = new T3.Mesh(new T3.CircleGeometry(1.3, 24),
+            new T3.MeshBasicMaterial({ color: 0xffb45a, map: tex, transparent: true,
+              opacity: 0.35, blending: 2, depthWrite: false }));
+          halo2.position.set(x, y + 0.75, z);
+          G.scene.add(halo2); fire.parts.push(halo2);
+          fire.halo = halo2;
+        } else {
+          // Fallback when the scene has no texture to borrow a constructor from.
+          var pool2 = new T3.Mesh(new T3.CircleGeometry(3.4, 26),
+            new T3.MeshBasicMaterial({ color: 0xffa347, transparent: true,
+              opacity: 0.15, blending: 2, depthWrite: false }));
+          pool2.rotation.x = -Math.PI / 2;
+          pool2.position.set(x, y + 0.06, z);
+          G.scene.add(pool2); fire.parts.push(pool2);
         }
-        // A halo that always faces the camera: this is what you see from far away,
-        // the way a torch reads in Minecraft.
-        var halo = new T3.Mesh(new T3.CircleGeometry(1.05, 22),
-          new T3.MeshBasicMaterial({ color: 0xffb45a, transparent: true,
-            opacity: 0.5, blending: 2, depthWrite: false, depthTest: false }));
-        halo.position.set(x, y + 0.85, z);
-        halo.renderOrder = 9;
-        G.scene.add(halo); fire.parts.push(halo);
-        fire.halo = halo;
       }
     } catch (e) { return null; }
     return fire;
+  }
+
+  var glowTex = null, glowTexTried = false;
+  function glowTexture(T3) {
+    if (glowTexTried) return glowTex;
+    glowTexTried = true;
+    try {
+      var cv = document.createElement('canvas');
+      cv.width = cv.height = 128;
+      var g2 = cv.getContext('2d');
+      var grd = g2.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grd.addColorStop(0.0, 'rgba(255,235,200,0.85)');
+      grd.addColorStop(0.22, 'rgba(255,200,130,0.40)');
+      grd.addColorStop(0.55, 'rgba(255,160,80,0.14)');
+      grd.addColorStop(1.0, 'rgba(255,140,60,0)');
+      g2.fillStyle = grd;
+      g2.fillRect(0, 0, 128, 128);
+      var G = window.__game, Ctor = null;
+      G.scene.traverse(function (o) {
+        if (!Ctor && o.material && o.material.map && o.material.map.constructor) {
+          Ctor = o.material.map.constructor;
+        }
+      });
+      if (Ctor) {
+        glowTex = new Ctor(cv);
+        glowTex.needsUpdate = true;
+      }
+    } catch (e) { glowTex = null; }
+    return glowTex;
   }
 
   function putOut(f) {
