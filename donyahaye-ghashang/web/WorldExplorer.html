@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v89 — کاوشگر جهان</title>
+<title>World Explorer v90 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -13025,6 +13025,43 @@ var __WE_WORLD_INSTALL = (function () {
     return [CX + r * Math.cos(th), roadHeight(s), CZ + r * Math.sin(th)];
   }
 
+  /* ---- which road the cabs drive ----
+     Once the player builds a road, the cabs use it instead of the summit spiral. The
+     path is indexed by arc length, so a cab keeps a steady metres/second whatever the
+     point spacing is, and s = 1 is always the high end: the direction of travel then
+     follows the road instead of guessing it. */
+  var driveCache = null;
+  function drivePath() {
+    var R = window.__weRoad;
+    if (!R || !R.built || !R.built.points || R.built.points.length < 4) return null;
+    if (driveCache && driveCache.src === R.built) return driveCache;
+    var P = R.built.points, pts = [], i;
+    for (i = 0; i < P.length; i++) pts.push([P[i][0], P[i][2], P[i][1]]);   // x, y, z
+    if (pts[0][1] > pts[pts.length - 1][1]) pts.reverse();                  // s=1 at the top
+    var acc = [0], len = 0;
+    for (i = 1; i < pts.length; i++) {
+      len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]);
+      acc.push(len);
+    }
+    driveCache = { src: R.built, pts: pts, acc: acc, len: len };
+    return driveCache;
+  }
+  function driveLen(fallback) { var d = drivePath(); return d ? d.len : (fallback || 1); }
+  function drivePoint(s) {
+    var d = drivePath();
+    if (!d) return roadPoint(s);
+    var target = clamp(s, 0, 1) * d.len, lo = 0, hi = d.acc.length - 1;
+    while (lo < hi - 1) { var mid = (lo + hi) >> 1; if (d.acc[mid] <= target) lo = mid; else hi = mid; }
+    var a = d.pts[lo], b = d.pts[Math.min(d.pts.length - 1, lo + 1)];
+    var span = Math.max(1e-6, d.acc[hi] - d.acc[lo]);
+    var f = (target - d.acc[lo]) / span;
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  }
+  function driveHeading(s) {
+    var a = drivePoint(s), b = drivePoint(Math.max(0, s - 0.004));
+    return Math.atan2(-(a[0] - b[0]), -(a[2] - b[2]));
+  }
+
   // nearest pass of the spiral to a point at radius r and angle phi
   function passAt(r, phi) {
     var baseS = (phi - TH0) / (2 * Math.PI * TURNS);
@@ -13450,6 +13487,7 @@ var __WE_WORLD_INSTALL = (function () {
      to one and press F to get in: it drops off the summit and spirals all the
      way down to the base pad in about a minute and a half. */
   var TAXIS = [], taxiRiding = null, taxiClock = 0, fightTimer = 14;
+  window.__weTaxi = { list: TAXIS };
 
   function installTaxis(G) {
     if (G.__weTaxis) return;
@@ -13795,15 +13833,17 @@ var __WE_WORLD_INSTALL = (function () {
           }
         if (t.state === 'run') {
           // speed limited by the bend ahead, never above 120 km/h
-          var dsArc = 20 / ROAD_LEN;
-          var k = Math.abs(wrapA(headingAt(t.s) - headingAt(Math.max(0, t.s - dsArc)))) / 20;
+          var L = driveLen(ROAD_LEN);
+          var dsArc = 20 / L;
+          var k = Math.abs(wrapA(driveHeading(t.s) - driveHeading(Math.max(0, t.s - dsArc)))) / 20;
           var vTarget = Math.min(VMAX, Math.sqrt(9.0 / Math.max(k, 1e-4)));
           t.v += (vTarget - t.v) * Math.min(1, dt * 2.2);
-          var stepS = (t.v * dt) / ROAD_LEN;
+          var stepS = (t.v * dt) / L;
           if (t.up) t.s += stepS; else t.s -= stepS;
           if ((t.up && t.s >= 1) || (!t.up && t.s <= 0)) {
             t.s = t.up ? 1 : 0;
-            var endf = frameAt(t.s);
+            var ep = drivePoint(t.s);
+            var endf = { x: ep[0], y: ep[1], z: ep[2] };
             t.mesh.position.set(endf.x, endf.y + 0.18, endf.z);
             t.state = 'wait';
             t.timer = 9;
@@ -13813,15 +13853,15 @@ var __WE_WORLD_INSTALL = (function () {
             }
             continue;
           }
-          var a = roadPoint(t.s);
-          var yaw = t.up ? headingAt(t.s) : headingAt(t.s) + Math.PI;
+          var a = drivePoint(t.s);
+          var yaw = t.up ? driveHeading(t.s) : driveHeading(t.s) + Math.PI;
           t.mesh.position.set(a[0], a[1] + 0.12, a[2]);
           // the cab used to keep a level body and slide down: pitch follows the
           // grade, roll leans into the bend
-          var b2 = roadPoint(t.up ? Math.min(1, t.s + 0.006) : Math.max(0, t.s - 0.006));
+          var b2 = drivePoint(t.up ? Math.min(1, t.s + 0.006) : Math.max(0, t.s - 0.006));
           var horiz = Math.hypot(a[0] - b2[0], a[2] - b2[2]) || 1;
           var grade = Math.atan2(b2[1] - a[1], horiz);   // positive when climbing ahead
-          var dHead = wrapA(headingAt(t.s) - headingAt(Math.max(0, t.s - 0.008)));
+          var dHead = wrapA(driveHeading(t.s) - driveHeading(Math.max(0, t.s - 0.008)));
           var bendK = dHead / (0.008 * Math.max(1, ROAD_LEN));   // radians per metre
           var roll = Math.max(-0.14, Math.min(0.14, -Math.atan2(t.v * t.v * bendK, 9.81)));
           t.mesh.rotation.order = 'YXZ';
@@ -15359,6 +15399,7 @@ OF();})();
   var wood = 5;
   try { var w = parseInt(localStorage.getItem(LS_WOOD), 10); if (isFinite(w)) wood = Math.max(0, Math.min(9, w)); } catch (e) {}
   var fires = [], btn = null, cool = 0;
+  window.__weFire = { list: fires, make: function (x, z) { return makeFire(x, z); } };
 
   function saveWood() { try { localStorage.setItem(LS_WOOD, String(wood)); } catch (e) {} }
   function toast(m) { try { var g = window.__game; if (g && g.hud && g.hud.toast) g.hud.toast(m, 2.5); } catch (e) {} }
@@ -15374,24 +15415,11 @@ OF();})();
     // v74: the world ships a sun (directional), never a point light, so there is
     // usually nothing to clone. A DirectionalLight instance is a normal Light at
     // heart, so flipping its flags turns it into a point light the renderer accepts.
+    /* a DirectionalLight dressed up as a point light has no falloff, so the campfire
+       lit the whole mountain like a second sun. If the scene has no real point light
+       to copy, the fire burns without one: the emissive flame and the glow halo carry
+       it, and nothing else in the world gets brighter. */
     G.scene.traverse(function (o) { if (!lightCtor && o.isPointLight) lightCtor = o.constructor; });
-    if (!lightCtor) {
-      var sun = null;
-      G.scene.traverse(function (o) { if (!sun && o.isDirectionalLight) sun = o; });
-      if (sun && sun.constructor) {
-        var DirCtor = sun.constructor;
-        lightCtor = function (color, intensity, distance, decay) {
-          var l = new DirCtor(color, intensity);
-          l.isDirectionalLight = false;
-          l.isPointLight = true;
-          l.type = 'PointLight';
-          l.distance = distance || 0;
-          l.decay = decay === undefined ? 2 : decay;
-          l.castShadow = false;
-          return l;
-        };
-      }
-    }
     if (!probe) return null;
     return {
       Mesh: probe.constructor,
@@ -15435,6 +15463,11 @@ OF();})();
         var f2 = new C.Mesh(new C.Cone(0.2, 0.7, 7), flameMat);
         f2.position.set(x, y + 0.9, z);
         G.scene.add(f2); fire.parts.push(f2);
+        var haloMat = new C.Mat({ color: 0xffb066, emissive: 0xff7a1a, emissiveIntensity: 0.9,
+                                  transparent: true, opacity: 0.16, depthWrite: false });
+        var halo = new C.Mesh(new C.Cone(1.25, 2.3, 9), haloMat);
+        halo.position.set(x, y + 1.0, z);
+        G.scene.add(halo); fire.parts.push(halo); fire.halo = halo;
       }
       if (C.Light) {
         fire.light = new C.Light(0xffa347, 0, 9, 2);
@@ -16399,8 +16432,26 @@ OF();})();
           }
         }
       }
-      surf = { cell: cell, grid: grid, segs: P, half: half, lift: lift };
+      var acc = [0], len = 0;
+      for (i = 1; i < P.length; i++) {
+        len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+        acc.push(len);
+      }
+      surf = { cell: cell, grid: grid, segs: P, half: half, lift: lift, acc: acc, len: len };
       return surf;
+    }
+
+    /* point on the road at a normalised arc length, y included (used by traffic) */
+    function surfacePointAt(s) {
+      var S = surf;
+      if (!S || !S.acc || S.acc.length < 2) return null;
+      var target = Math.max(0, Math.min(1, s)) * S.len;
+      var lo = 0, hi = S.acc.length - 1;
+      while (lo < hi - 1) { var mid = (lo + hi) >> 1; if (S.acc[mid] <= target) lo = mid; else hi = mid; }
+      var a = S.segs[lo], b = S.segs[Math.min(S.segs.length - 1, lo + 1)];
+      var span = Math.max(1e-6, S.acc[hi] - S.acc[lo]);
+      var f = (target - S.acc[lo]) / span;
+      return [a[0] + (b[0] - a[0]) * f, a[2] + (b[2] - a[2]) * f + S.lift, a[1] + (b[1] - a[1]) * f];
     }
 
     /* returns a shared object: check .onRoad before reading .y */
@@ -16528,6 +16579,7 @@ OF();})();
       }
       buildSurface(P, HALF, LIFT);
       attachCarPhysics();
+      trafficStart();
       var list = [];
       var meshes = flush(list);
       API.meshes = list;
@@ -16545,10 +16597,81 @@ OF();})();
         try { if (m.geometry) m.geometry.dispose(); } catch (e) {}
         try { if (m.material) m.material.dispose(); } catch (e) {}
       }
+      trafficStop();
       detachCarPhysics();
       surf = null;
       API.meshes = []; API.built = null;
     };
+
+    /* ---------- road traffic ----------
+       The cabs belong to another module that drives them along the summit spiral. Once
+       a road exists they are switched to state 'road', which that module ignores, and
+       this loop drives them here: arc-length position, heading from the tangent, pitch
+       from the grade, wheels spinning. Two cabs stay free so the ride still works. */
+    var traffic = [], trafficRaf = 0, trafficLast = 0;
+
+    function trafficStart() {
+      var cabs = window.__taxis;
+      if (!cabs || !cabs.length || !surf) return 0;
+      var take = Math.min(4, Math.max(0, cabs.length - 2));
+      for (var i = 0; i < take; i++) {
+        var t = cabs[i];
+        if (t.state === 'road') continue;
+        t.state = 'road';
+        t.rs = 0.06 + i * 0.21;
+        t.dir = (i % 2) ? 1 : -1;
+        t.rv = 9 + i * 2;
+        traffic.push(t);
+      }
+      if (!trafficRaf) {
+        trafficLast = performance.now();
+        trafficRaf = requestAnimationFrame(trafficTick);
+      }
+      return traffic.length;
+    }
+
+    function trafficStop() {
+      for (var i = 0; i < traffic.length; i++) {
+        var t = traffic[i];
+        if (!t || !t.mesh) continue;
+        t.state = 'wait';
+        t.timer = 4 + i * 3;
+      }
+      traffic.length = 0;
+      if (trafficRaf) { cancelAnimationFrame(trafficRaf); trafficRaf = 0; }
+    }
+
+    function trafficTick(now) {
+      var dt = Math.min(0.06, (now - trafficLast) / 1000);
+      trafficLast = now;
+      var S = surf;
+      if (!S || !traffic.length) { trafficRaf = requestAnimationFrame(trafficTick); return; }
+      for (var i = 0; i < traffic.length; i++) {
+        var t = traffic[i];
+        if (!t || !t.mesh || t.state !== 'road') continue;
+        var L = S.len || 1;
+        t.rs += (t.dir * t.rv * dt) / L;
+        if (t.rs > 1) { t.rs = 1; t.dir = -1; }
+        if (t.rs < 0) { t.rs = 0; t.dir = 1; }
+        var p = surfacePointAt(t.rs);
+        var q = surfacePointAt(Math.max(0, Math.min(1, t.rs + t.dir * 0.004)));
+        if (!p || !q) continue;
+        var dx = q[0] - p[0], dz = q[2] - p[2], dy = q[1] - p[1];
+        var flat = Math.hypot(dx, dz) || 1;
+        /* keep to the right of the direction of travel, like traffic on a real pass */
+        var rx = -dz / flat, rz = dx / flat, lane = 2.0;
+        t.mesh.position.set(p[0] + rx * lane, p[1] + 0.12, p[2] + rz * lane);
+        t.mesh.rotation.order = 'YXZ';
+        t.mesh.rotation.y = Math.atan2(-dx, -dz);
+        t.mesh.rotation.z = Math.atan2(dy, flat);          // pitch with the grade
+        t.mesh.rotation.x = 0;
+        if (t.wheels) {
+          t.spin = (t.spin || 0) - (t.rv * dt) / 0.46;
+          for (var w = 0; w < t.wheels.length; w++) t.wheels[w].rotation.z = t.spin;
+        }
+      }
+      trafficRaf = requestAnimationFrame(trafficTick);
+    }
 
     /* what the car is standing on: {onRoad, y, d} */
     API.surfaceAt = function (x, z) {
