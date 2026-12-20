@@ -8,26 +8,32 @@
   html,body{margin:0;height:100%;background:#05080c;overflow:hidden;
     font-family:system-ui,Tahoma,sans-serif;color:#e8eef4;-webkit-tap-highlight-color:transparent}
   canvas{display:block;width:100%;height:100%}
-  #hud{position:fixed;inset:0 0 auto 0;padding:10px 14px;text-align:center;
-    background:linear-gradient(#000c,#0000);pointer-events:none;z-index:5}
-  #hud b{font-size:15px}
-  #hud span{display:block;font-size:12px;opacity:.75;margin-top:4px}
-  #pick{position:fixed;inset:auto 0 0 0;display:flex;gap:6px;justify-content:center;
-    padding:10px;background:linear-gradient(#0000,#000c);z-index:5}
-  #pick button{flex:1;max-width:110px;padding:10px 6px;border-radius:12px;cursor:pointer;
-    border:1px solid #2b4050;background:#101c26;color:#cfe3ef;font:700 13px system-ui,Tahoma}
+  #top{position:fixed;inset:0 0 auto 0;z-index:8;padding:8px 8px 12px;
+    background:linear-gradient(#04080ce8,#04080cc8 70%,#04080c00)}
+  #hud{text-align:center;margin:0 0 8px}
+  #hud b{font-size:14px}
+  #hud span{display:block;font-size:11px;opacity:.7;margin-top:3px}
+  #pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:720px;margin:0 auto}
+  #pick button{padding:9px 4px;border-radius:14px;cursor:pointer;line-height:1.25;
+    border:1px solid #2b4050;background:#101c26ee;color:#cfe3ef;
+    font:700 13px system-ui,Tahoma;display:flex;flex-direction:column;align-items:center;gap:2px}
+  #pick button small{font:600 10px system-ui,Tahoma;opacity:.75}
   #pick button.on{background:#ffb43c;color:#22160a;border-color:#ffd07a}
-  #tip{position:fixed;inset:auto 0 64px 0;text-align:center;font-size:12px;color:#9fb6c6;z-index:4}
+  #pick button.on small{opacity:.85}
+  #now{text-align:center;font:700 13px system-ui,Tahoma;color:#ffcf7a;margin:8px 0 0}
+  @media (min-width:760px){ #pick{grid-template-columns:repeat(6,1fr)} }
 </style>
 </head>
 <body>
-<div id="hud">
-  <b>کدام نور آتش طبیعی‌تر است؟</b>
-  <span>هر پنج مدل در یک محیط، با همان فاصله و همان شعله — شماره را بگو تا در بازی بگذارم</span>
-</div>
 <canvas id="c"></canvas>
-<div id="tip">برای دیدن از نزدیک، شماره را بزن</div>
-<div id="pick"></div>
+<div id="top">
+  <div id="hud">
+    <b>کدام نور آتش طبیعی‌تر است؟</b>
+    <span>روی هر شماره بزن تا همان را از نزدیک ببینی</span>
+  </div>
+  <div id="pick"></div>
+  <div id="now"></div>
+</div>
 
 <script src="https://unpkg.com/three@0.150.1/build/three.min.js"></script>
 <script>
@@ -293,14 +299,24 @@ window.addEventListener('error', function (e) {
   var pick = document.getElementById('pick');
   function select(i) {
     if (buttons.length) buttons.forEach(function (b, k) { b.className = k === i ? 'on' : ''; });
+    var now = document.getElementById('now');
+    if (now) {
+      now.textContent = i < 0 ? 'همهٔ مدل‌ها — برای بزرگ‌دیدن یکی، شماره‌اش را بزن'
+        : 'در حال دیدن: مدل ' + (i + 1) + ' — ' + (shortNames && shortNames[i] ? shortNames[i] : '');
+    }
     if (i < 0) { resetView(); return; }
     var x = X[i];
     wantPos.set(x * 0.9, portrait ? 3.4 : 2.8, portrait ? 9.5 : 7.6);
     wantTarget.set(x, 1.0, 0);
   }
+  var shortNames = ['دیسک نرم', 'فیزیکی', '۱۰ متری', 'ترکیبی', 'دوردست'];
   for (var b2 = 0; b2 < 6; b2++) {
     var btn = document.createElement('button');
-    btn.textContent = b2 === 5 ? 'همه' : String(b2 + 1);
+    if (b2 === 5) {
+      btn.innerHTML = '<span>همه</span><small>کنار هم</small>';
+    } else {
+      btn.innerHTML = '<span>' + (b2 + 1) + '</span><small>' + shortNames[b2] + '</small>';
+    }
     btn.onclick = (function (k) { return function () { select(k === 5 ? -1 : k); }; })(b2);
     pick.appendChild(btn);
     buttons.push(btn);

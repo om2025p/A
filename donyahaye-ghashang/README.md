@@ -254,4 +254,4 @@ APK با [Appetize](https://appetize.io) روی **Pixel 4 / Android 12** اجر�
 تصاویر: [`docs/fire-models-all.png`](docs/fire-models-all.png) ·
 [`docs/fire-models-close.png`](docs/fire-models-close.png)
 
-> در حالت عمودی، هر مدل جدا و از نزدیک نشان داده می‌شود (دکمه‌های ۱ تا ۵).
+> پنل انتخاب **بالای صفحه** است: «همه» و ۱ تا ۵ با نام مدل. در حالت عمودی هر مدل جدا و از نزدیک نشان داده می‌شود.
