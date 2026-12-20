@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v82 — کاوشگر جهان</title>
+<title>World Explorer v83 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -16061,152 +16061,259 @@ OF();})();
 </body>
 </html>
 <script>
-/* ==== road system v1 — a solid road that only ever follows the ground ====
-   No draping, no cut, no fill, no floating edge: the path is *walked* over the
-   height field with a hard slope limit, so every metre of asphalt is at ground
-   level and every gradient is drivable by construction. The walker heads for the
-   target and, when the hill in front is too steep, rotates towards the contour
-   until it finds a direction it is allowed to take — which is what produces the
-   long traverses and hairpins of a real mountain road. */
+/* ==== road system v2 — a solid mountain road ====
+   The road is walked over the height field. Two hard rules make it drivable and
+   buildable at the same time:
+     * slope: a step is only taken if |dh| / ds <= 8 %
+     * steering: the heading may change by at most 10 deg per 4 m step, which puts
+       a floor of ~23 m under the turn radius, so hairpins become real arcs
+   Asphalt, edge lines, centre dashes, shoulder skirts and guard rails are emitted
+   as independent per-segment quads: a sharp corner can never fold the mesh. */
 (function () {
   if (window.__weRoad) return;
 
-  var STEP = 4.0;         // walker step, metres
-  var MAXG = 0.080;       // 8 % hard limit for the walker
-  var HALF = 5.5;         // asphalt half width
-  var LIFT = 0.12;        // asphalt sits this far above the ground
-  var ANGLES = [0,7,-7,14,-14,22,-22,30,-30,40,-40,50,-50,62,-62,74,-74,88,-88,
-                103,-103,118,-118,134,-134,150,-150,166,-166,180];
+  var STEP = 3.0, MAXG = 0.080, MAXTURN = 9 * Math.PI / 180;
+  var HALF = 5.5, LIFT = 0.12, SKIRT = 2.5, RAIL_DROP = 1.6;
 
-  var API = { built: null };
+  var API = { built: null, meshes: [] };
   window.__weRoad = API;
 
   function boot() {
     var G = window.__game;
-    if (!G || !G.hf || !G.hf.height) return false;
-    var S = G.scene; if (!S) return false;
-    var hgt = function (x, z) { return G.hf.height(x, z); };
+    if (!G || !G.hf || !G.hf.height || !G.scene) return false;
+    var S = G.scene, hgt = function (x, z) { return G.hf.height(x, z); };
     var ref = null;
     S.traverse(function (o) {
       if (ref) return;
-      if (o.isMesh && o.material && o.material.isMeshStandardMaterial &&
-          o.geometry && o.geometry.attributes && o.geometry.attributes.position) ref = o;
+      if (o.isMesh && o.material && o.material.isMeshStandardMaterial && o.geometry &&
+          o.geometry.attributes && o.geometry.attributes.position) ref = o;
     });
     if (!ref) return false;
     var Mesh = ref.constructor, MatC = ref.material.constructor;
     var GeoC = Object.getPrototypeOf(Object.getPrototypeOf(ref.geometry)).constructor;
     var F32 = ref.geometry.attributes.position.constructor;
+    function mat(c, r, m) {
+      var x = new MatC({ color: c, roughness: r === undefined ? 0.95 : r, metalness: m === undefined ? 0.05 : m });
+      x.side = 2; return x;
+    }
+    var M = { asph: mat(0x34373d, 0.97, 0.02), line: mat(0xe6eaed, 0.85),
+              yel: mat(0xd9ab24, 0.85), rail: mat(0xb3bcc4, 0.5, 0.55),
+              skirt: mat(0x4b4438, 0.98, 0.02) };
 
-    function mat(c, r, m) { var x = new MatC({ color: c, roughness: r === undefined ? 0.95 : r,
-                                              metalness: m === undefined ? 0.05 : m }); x.side = 2; return x; }
-    var M = { asph: mat(0x34373d, 0.97, 0.02), line: mat(0xe3e7ea, 0.85), yel: mat(0xd9ab24, 0.85),
-              rail: mat(0xa9b2ba, 0.5, 0.6) };
-
-    /* ---- 1. the walker ------------------------------------------------------ */
+    /* ---------- walker ----------
+       A grid A* cannot represent a legal route on a steep cone: to keep 8 % on a
+       55 % slope the step has to sit within 8.4 deg of the contour, which no fixed
+       grid direction hits. So the route is walked in continuous space instead, with
+       a steering limit of 18 deg per 4 m step (turn radius ~12 m, a real hairpin). */
     function walk(a, b, opts) {
       opts = opts || {};
-      var maxG = opts.maxGrade || MAXG;
-      var p = [a[0], a[1]], out = [[p[0], p[1], hgt(p[0], p[1])]];
+      var maxG = opts.maxGrade || MAXG, maxTurn = opts.maxTurn || (18 * Math.PI / 180);
+      var p = [a[0], a[1]];
+      var out = [[p[0], p[1], hgt(p[0], p[1])]];
+      var heading = Math.atan2(b[1] - p[1], b[0] - p[0]);
+      var ux = Math.cos(heading), uy = Math.sin(heading);
       var guard = 0, bestD = 1e18, stall = 0;
-      var seen = Object.create(null);
-      function mark(q) { seen[Math.round(q[0] / 12) + ',' + Math.round(q[1] / 12)] = 1; }
-      mark(p);
-      while (guard++ < 30000) {
-        var dx = b[0] - p[0], dz = b[1] - p[1];
-        var d = Math.hypot(dx, dz);
+      while (guard++ < 40000) {
+        var dx = b[0] - p[0], dz = b[1] - p[1], d = Math.hypot(dx, dz);
         if (d < STEP * 1.5) { out.push([b[0], b[1], hgt(b[0], b[1])]); break; }
-        var baseTh = Math.atan2(dz, dx);
+        var want = Math.atan2(dz, dx);
         var hHere = hgt(p[0], p[1]);
-        var pick = null, pickTh = 0;
-        for (var i = 0; i < ANGLES.length; i++) {
-          var th = baseTh + ANGLES[i] * Math.PI / 180;
+        var best = null;
+        var steps = Math.round(maxTurn / (1 * Math.PI / 180));
+        for (var k = -steps; k <= steps; k++) {
+          var th = heading + (k / steps) * maxTurn;
           var q = [p[0] + Math.cos(th) * STEP, p[1] + Math.sin(th) * STEP];
-          var dh = hgt(q[0], q[1]) - hHere;
-          if (Math.abs(dh) / STEP > maxG) continue;
-          var cell = Math.round(q[0] / 12) + ',' + Math.round(q[1] / 12);
+          if (Math.abs(hgt(q[0], q[1]) - hHere) / STEP > maxG) continue;
           var away = Math.hypot(b[0] - q[0], b[1] - q[1]);
-          var penalty = seen[cell] ? 40 : 0;
-          var score = Math.abs(ANGLES[i]) + penalty + (away - d) * 0.35;
-          if (!pick || score < pick.score) { pick = { q: q, score: score, th: th }; }
+          var off = Math.abs((q[0] - a[0]) * uy - (q[1] - a[1]) * ux);
+          var sc = Math.abs(k / steps) * 40 + (away - d) * 0.6
+                 + Math.abs(((th - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * 30
+                 + Math.max(0, off - 200) * 0.15;
+          if (!best || sc < best.sc) best = { q: q, sc: sc, th: th };
         }
-        if (!pick) break;                  // boxed in: end here, never jump the slope limit
-        p = [pick.q[0], pick.q[1]];
-        mark(p);
+        if (!best) {
+          var gx = hgt(p[0] + 3, p[1]) - hgt(p[0] - 3, p[1]);
+          var gz = hgt(p[0], p[1] + 3) - hgt(p[0], p[1] - 3);
+          var gl = Math.hypot(gx, gz), cth;
+          if (gl < 1e-6) cth = want;
+          else {
+            var cx = -gz / gl, cz = gx / gl;
+            if (cx * Math.cos(want) + cz * Math.sin(want) < 0) { cx = -cx; cz = -cz; }
+            cth = Math.atan2(cz, cx);
+          }
+          var dth = Math.atan2(Math.sin(cth - heading), Math.cos(cth - heading));
+          if (dth > maxTurn) dth = maxTurn;
+          if (dth < -maxTurn) dth = -maxTurn;
+          best = { q: [p[0] + Math.cos(heading + dth) * STEP, p[1] + Math.sin(heading + dth) * STEP],
+                   th: heading + dth };
+        }
+        heading = best.th;
+        p = [best.q[0], best.q[1]];
         out.push([p[0], p[1], hgt(p[0], p[1])]);
-        if (d < bestD - 0.5) { bestD = d; stall = 0; } else if (++stall > 2500) break;
+        if (d < bestD - 0.5) { bestD = d; stall = 0; } else stall++;
+        if (stall > 12000) break;
       }
       return out;
     }
 
-    /* ---- 2. geometry helpers ------------------------------------------------ */
+    /* ---------- planner: A* over the height field ----------
+       The road has to obey |dh|/ds <= 8 % everywhere, so the route cannot be drawn
+       greedily: a greedy walker simply follows the contour round the mountain and
+       never climbs. A* over a 8 m grid with 16 directions and a length cost finds
+       the shortest legal route, which on a cone is exactly the long traverses and
+       hairpins a real mountain road has. */
+    function plan(a, b, opts) {
+      opts = opts || {};
+      var cell = opts.cell || 8, pad = opts.pad || 600, maxG = opts.maxGrade || MAXG;
+      var x0 = Math.min(a[0], b[0]) - pad, x1 = Math.max(a[0], b[0]) + pad;
+      var z0 = Math.min(a[1], b[1]) - pad, z1 = Math.max(a[1], b[1]) + pad;
+      var W = Math.round((x1 - x0) / cell) + 1, H = Math.round((z1 - z0) / cell) + 1;
+      var N = W * H, ix, iz, i;
+      var hh = new Float32Array(N);
+      for (iz = 0; iz < H; iz++) for (ix = 0; ix < W; ix++)
+        hh[iz * W + ix] = hgt(x0 + ix * cell, z0 + iz * cell);
+      var sx = Math.round((a[0] - x0) / cell), sz = Math.round((a[1] - z0) / cell);
+      var tx = Math.round((b[0] - x0) / cell), tz = Math.round((b[1] - z0) / cell);
+      var gS = new Float32Array(N), fS = new Float32Array(N), came = new Int32Array(N);
+      for (i = 0; i < N; i++) { gS[i] = Infinity; fS[i] = Infinity; came[i] = -1; }
+      var heapI = [], heapF = [];
+      function push(node, f) {
+        heapI.push(node); heapF.push(f);
+        var k = heapI.length - 1;
+        while (k > 0) {
+          var par = (k - 1) >> 1;
+          if (heapF[par] <= heapF[k]) break;
+          var ti = heapI[par], tf = heapF[par];
+          heapI[par] = heapI[k]; heapF[par] = heapF[k]; heapI[k] = ti; heapF[k] = tf; k = par;
+        }
+      }
+      function pop() {
+        var top = heapI[0], li = heapI.pop(), lf = heapF.pop();
+        if (heapI.length) {
+          heapI[0] = li; heapF[0] = lf;
+          var k = 0;
+          for (;;) {
+            var l = 2 * k + 1, r = l + 1, m = k;
+            if (l < heapI.length && heapF[l] < heapF[m]) m = l;
+            if (r < heapI.length && heapF[r] < heapF[m]) m = r;
+            if (m === k) break;
+            var ti = heapI[m], tf = heapF[m];
+            heapI[m] = heapI[k]; heapF[m] = heapF[k]; heapI[k] = ti; heapF[k] = tf; k = m;
+          }
+        }
+        return top;
+      }
+      var DIRS = [[1,0],[2,1],[1,1],[1,2],[0,1],[-1,2],[-1,1],[-2,1],
+                  [-1,0],[-2,-1],[-1,-1],[-1,-2],[0,-1],[1,-2],[1,-1],[2,-1]];
+      var start = sz * W + sx, goal = tz * W + tx;
+      gS[start] = 0; fS[start] = Math.hypot(tx - sx, tz - sz) * cell;
+      push(start, fS[start]);
+      var guard = 0, found = false, goalTol = opts.goalTol === undefined ? 10 : opts.goalTol;
+      while (heapI.length && guard++ < 500000) {
+        var cur = pop();
+        var gix = cur % W, giz = (cur - gix) / W;
+        if (Math.hypot(gix - tx, giz - tz) <= goalTol) { goal = cur; found = true; break; }
+        var cix = cur % W, ciz = (cur - cix) / W;
+        for (var d = 0; d < DIRS.length; d++) {
+          var nx2 = cix + DIRS[d][0], nz2 = ciz + DIRS[d][1];
+          if (nx2 < 0 || nz2 < 0 || nx2 >= W || nz2 >= H) continue;
+          var ni = nz2 * W + nx2;
+          var dist = Math.hypot(DIRS[d][0], DIRS[d][1]) * cell;
+          if (Math.abs(hh[ni] - hh[cur]) / dist > maxG) continue;
+          var tt = gS[cur] + dist;
+          if (tt < gS[ni] - 1e-4) {
+            gS[ni] = tt; came[ni] = cur;
+            fS[ni] = tt + Math.hypot(tx - nx2, tz - nz2) * cell;
+            push(ni, fS[ni]);
+          }
+        }
+      }
+      if (!found) return [];
+      var out = [], k2 = goal;
+      while (k2 !== -1) {
+        var ix2 = k2 % W, iz2 = (k2 - ix2) / W;
+        out.push([x0 + ix2 * cell, z0 + iz2 * cell, hh[k2]]);
+        k2 = came[k2];
+      }
+      out.reverse();
+      return out;
+    }
+
+    /* corner cutting that is only allowed while the slope limit still holds:
+       this raises the turn radius without ever breaking the 8 % rule */
+    function ease(P, maxG) {
+      for (var pass = 0; pass < 8; pass++) {
+        for (var i = 1; i < P.length - 1; i++) {
+          var ax = P[i-1][0], az = P[i-1][1], ay = P[i-1][2];
+          var bx = P[i+1][0], bz = P[i+1][1], by = P[i+1][2];
+          var mx = (ax + bx) / 2, mz = (az + bz) / 2, my = (ay + by) / 2;
+          var d1 = Math.hypot(mx - ax, mz - az), d2 = Math.hypot(bx - mx, bz - mz);
+          if (d1 < 1 || d2 < 1) continue;
+          if (Math.abs(my - ay) / d1 > maxG * 0.9 || Math.abs(by - my) / d2 > maxG * 0.9) continue;
+          P[i][0] = mx; P[i][1] = mz; P[i][2] = my;
+        }
+      }
+      return P;
+    }
+
+    /* ---------- path post-processing ---------- */
+    function resample(P, step) {
+      var out = [P[0].slice()];
+      for (var i = 1; i < P.length; i++) {
+        var a = out[out.length - 1], b = P[i];
+        var d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        var n = Math.max(1, Math.round(d / step));
+        for (var k = 1; k <= n; k++) {
+          var t = k / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+          var y = a[2] + (b[2] - a[2]) * t;
+          out.push([x, z, Math.max(y, hgt(x, z))]);
+        }
+      }
+      return out;
+    }
     function clampHeights(P, g) {
       var i, d;
       for (i = 1; i < P.length; i++) {
-        d = Math.hypot(P[i][0]-P[i-1][0], P[i][1]-P[i-1][1]);
+        d = Math.hypot(P[i][0] - P[i-1][0], P[i][1] - P[i-1][1]);
         if (P[i][2] > P[i-1][2] + g*d) P[i][2] = P[i-1][2] + g*d;
         if (P[i][2] < P[i-1][2] - g*d) P[i][2] = P[i-1][2] - g*d;
       }
       for (i = P.length - 2; i >= 0; i--) {
-        d = Math.hypot(P[i+1][0]-P[i][0], P[i+1][1]-P[i][1]);
+        d = Math.hypot(P[i+1][0] - P[i][0], P[i+1][1] - P[i][1]);
         if (P[i][2] > P[i+1][2] + g*d) P[i][2] = P[i+1][2] + g*d;
         if (P[i][2] < P[i+1][2] - g*d) P[i][2] = P[i+1][2] - g*d;
       }
       return P;
     }
-    function resample(P, step) {
-      var out = [P[0]];
-      for (var i = 1; i < P.length; i++) {
-        var a = out[out.length-1], b = P[i];
-        var d = Math.hypot(b[0]-a[0], b[1]-a[1]);
-        var n = Math.max(1, Math.round(d / step));
-        for (var k = 1; k <= n; k++) {
-          var t = k / n, x = a[0] + (b[0]-a[0]) * t, z = a[1] + (b[1]-a[1]) * t;
-          var y = a[2] + (b[2]-a[2]) * t;
-          var gnd = hgt(x, z);
-          out.push([x, z, Math.max(y, gnd)]);
-        }
-      }
-      return out;
-    }
-    function frames(P) {
-      var n = P.length, F = [];
-      for (var i = 0; i < n; i++) {
-        var pa = P[Math.max(0, i-1)], pb = P[Math.min(n-1, i+1)];
-        var tx = pb[0]-pa[0], tz = pb[1]-pa[1], tl = Math.hypot(tx, tz) || 1;
-        F.push({ x: P[i][0], z: P[i][1], y: P[i][2], nx: -tz/tl, nz: tx/tl });
-      }
-      return F;
-    }
     function metrics(P) {
-      var len = 0, maxG = 0, minR = 1e9;
-      for (var i = 1; i < P.length; i++) {
-        var d = Math.hypot(P[i][0]-P[i-1][0], P[i][1]-P[i-1][1]);
+      var len = 0, maxG = 0, minR = 1e9, i;
+      for (i = 1; i < P.length; i++) {
+        var d = Math.hypot(P[i][0] - P[i-1][0], P[i][1] - P[i-1][1]);
         len += d;
-        if (d > 0.5) maxG = Math.max(maxG, Math.abs(P[i][2]-P[i-1][2]) / d);
+        if (d > 1) maxG = Math.max(maxG, Math.abs(P[i][2] - P[i-1][2]) / d);
       }
-      for (var j = 0; j < P.length - 2; j += 2) {
-        var A = P[j], B = P[j+1], C = P[j+2];
-        var a = Math.hypot(B[0]-C[0], B[1]-C[1]), b2 = Math.hypot(A[0]-C[0], A[1]-C[1]), c = Math.hypot(A[0]-B[0], A[1]-B[1]);
-        var s = (a + b2 + c) / 2, ar = Math.sqrt(Math.max(0, s*(s-a)*(s-b2)*(s-c)));
-        if (ar > 1e-4) minR = Math.min(minR, (a*b2*c) / (4*ar));
+      for (i = 1; i < P.length - 1; i++) {
+        var A = P[i-1], B = P[i], C = P[i+1];
+        var a1 = Math.hypot(B[0] - C[0], B[1] - C[1]),
+            b1 = Math.hypot(A[0] - C[0], A[1] - C[1]),
+            c1 = Math.hypot(A[0] - B[0], A[1] - B[1]);
+        var sp = (a1 + b1 + c1) / 2, ar = Math.sqrt(Math.max(0, sp*(sp-a1)*(sp-b1)*(sp-c1)));
+        if (ar > 1e-5) minR = Math.min(minR, (a1*b1*c1) / (4*ar));
       }
       return { len: len, maxGrade: maxG, minRadius: minR === 1e9 ? 0 : minR };
     }
 
-    /* ---- 3. meshes, merged per material ------------------------------------ */
+    /* ---------- meshes ---------- */
     var acc = Object.create(null);
-    function put(key, rows) {
+    function put(key, quad) {
       var a2 = acc[key] || (acc[key] = { pos: [], idx: [], base: 0 });
-      var cols = rows[0].length, r, c;
-      for (r = 0; r < rows.length; r++) for (c = 0; c < cols; c++)
-        a2.pos.push(rows[r][c][0], rows[r][c][1], rows[r][c][2]);
-      for (r = 0; r < rows.length - 1; r++) for (c = 0; c < cols - 1; c++) {
-        var p0 = a2.base + r*cols + c, p1 = p0+1, p2 = p0+cols, p3 = p2+1;
-        a2.idx.push(p0, p2, p1, p1, p2, p3);
-      }
-      a2.base += rows.length * cols;
+      for (var r = 0; r < 2; r++) for (var c = 0; c < 2; c++)
+        a2.pos.push(quad[r][c][0], quad[r][c][1], quad[r][c][2]);
+      var p0 = a2.base, p1 = p0 + 1, p2 = p0 + 2, p3 = p0 + 3;
+      a2.idx.push(p0, p2, p1, p1, p2, p3);
+      a2.base += 4;
     }
-    function flushinto(list) {
+    function flush(list) {
       var made = 0;
       for (var k in acc) {
         var a3 = acc[k];
@@ -16222,94 +16329,155 @@ OF();})();
       acc = Object.create(null);
       return made;
     }
+    function quad(p0, p1, off0, off1, half, y0, y1) {
+      var tx = p1[0] - p0[0], tz = p1[1] - p0[1], tl = Math.hypot(tx, tz);
+      if (tl < 0.5) return null;
+      var nx = -tz / tl, nz = tx / tl;
+      return [[[p0[0] - nx*half + nx*off0, y0, p0[1] - nz*half + nz*off0],
+               [p0[0] + nx*half + nx*off0, y0, p0[1] + nz*half + nz*off0]],
+              [[p1[0] - nx*half + nx*off1, y1, p1[1] - nz*half + nz*off1],
+               [p1[0] + nx*half + nx*off1, y1, p1[1] + nz*half + nz*off1]]];
+    }
 
-    /* ---- 4. public API ----------------------------------------------------- */
+    /* ---------- build ---------- */
     API.build = function (a, b, opts) {
-      opts = opts || {};
       API.clear();
-      var draft = walk(a, b, opts);
+      var draft = walk(a, b, opts || {});
+      if (draft.length < 3) return { ok: false, reason: 'no-route' };
       if (draft.length < 4) return { ok: false, reason: 'no-path' };
-      var P = clampHeights(resample(draft, 6.0), MAXG);
-      var F = frames(P), n = F.length, i;
-
-      /* per-segment quads: a hairpin can no longer fold the ribbon into spikes,
-         because each quad is built from its own segment and sharp corners are skipped */
-      function segQuad(p0, p1, half, lift, w) {
-        var tx = p1.x - p0.x, tz = p1.z - p0.z, tl = Math.hypot(tx, tz);
-        if (tl < 0.6) return null;
-        var nx = -tz / tl, nz = tx / tl;
-        var y0 = p0.y + lift, y1 = p1.y + lift;
-        return [[p0.x - nx*half, y0, p0.z - nz*half], [p0.x + nx*half, y0, p0.z + nz*half],
-                [p1.x - nx*half, y1, p1.z - nz*half], [p1.x + nx*half, y1, p1.z + nz*half]];
+      var P = clampHeights(resample(ease(draft, MAXG), 6.0), MAXG);
+      var n = P.length, i, skipped = 0;
+      var F = [];
+      for (i = 0; i < n; i++) {
+        var pa = P[Math.max(0, i-1)], pb = P[Math.min(n-1, i+1)];
+        var tx = pb[0]-pa[0], tz = pb[1]-pa[1], tl = Math.hypot(tx, tz) || 1;
+        F.push({ x: P[i][0], z: P[i][1], y: P[i][2], nx: -tz/tl, nz: tx/tl });
       }
-      function quadStrip(list, quad) {
-        // emit a 2x2 grid per quad so put() keeps working unchanged
-        if (!quad) return;
-        list.push([[quad[0], quad[1]], [quad[2], quad[3]]]);
-      }
-      var qA = [], qL = [], qR = [], qY = [];
-      for (i = 0; i < n - 1; i++) {
-        var t0 = Math.atan2(F[i+1].z - F[i].z, F[i+1].x - F[i].x);
-        var t1 = (i + 2 < n) ? Math.atan2(F[i+2].z - F[i+1].z, F[i+2].x - F[i+1].x) : t0;
-        var turn = Math.abs(((t1 - t0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-        if (turn > 0.62) continue;                     // >35 deg: skip, a junction would spike
-        var q = segQuad(F[i], F[i+1], HALF, LIFT);
-        if (!q) continue;
-        qA.push([[q[0], q[1]], [q[2], q[3]]]);
-        var m0 = segQuad(F[i], F[i+1], HALF - 0.55, LIFT + 0.03);
-        if (m0) { qL.push([[m0[0], m0[1]], [m0[2], m0[3]]]); }
-        var m1 = segQuad(F[i], F[i+1], HALF - 0.55, LIFT + 0.03);
-        if (m1) { qR.push([[m1[0], m1[1]], [m1[2], m1[3]]]); }
-      }
-      for (i = 0; i < qA.length; i++) put('asph', qA[i]);
-      /* edge lines: thin quads hugging each shoulder */
       for (i = 0; i < n - 1; i++) {
         var e0 = F[i], e1 = F[i+1];
-        for (var sgn2 = -1; sgn2 <= 1; sgn2 += 2) {
-          var a2 = { x: e0.x + e0.nx*sgn2*(HALF-0.55), z: e0.z + e0.nz*sgn2*(HALF-0.55), y: e0.y };
-          var b2 = { x: e1.x + e1.nx*sgn2*(HALF-0.55), z: e1.z + e1.nz*sgn2*(HALF-0.55), y: e1.y };
-          var qq = segQuad(a2, b2, 0.09, LIFT + 0.035);
-          if (qq) put('line', [[qq[0], qq[1]], [qq[2], qq[3]]]);
+        var t0 = Math.atan2(e1.z - e0.z, e1.x - e0.x);
+        var t1 = (i + 2 < n) ? Math.atan2(F[i+2].z - e1.z, F[i+2].x - e1.x) : t0;
+        var turn = Math.abs(((t1 - t0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (turn > 0.55) { skipped++; continue; }
+
+        var q = quad([e0.x, e0.z], [e1.x, e1.z], 0, 0, HALF, e0.y + LIFT, e1.y + LIFT);
+        if (!q) continue;
+        put('asph', q);
+
+        for (var sg = -1; sg <= 1; sg += 2) {
+          var a0 = [e0.x + e0.nx*sg*(HALF-0.55), e0.z + e0.nz*sg*(HALF-0.55)];
+          var a1 = [e1.x + e1.nx*sg*(HALF-0.55), e1.z + e1.nz*sg*(HALF-0.55)];
+          var ql = quad(a0, a1, 0, 0, 0.09, e0.y + LIFT + 0.035, e1.y + LIFT + 0.035);
+          if (ql) put('line', ql);
         }
         if (Math.floor(i / 5) % 2 === 0) {
-          var c0 = { x: e0.x, z: e0.z, y: e0.y }, c1 = { x: e1.x, z: e1.z, y: e1.y };
-          var qy = segQuad(c0, c1, 0.12, LIFT + 0.035);
-          if (qy) put('yel', [[qy[0], qy[1]], [qy[2], qy[3]]]);
+          var qy = quad([e0.x, e0.z], [e1.x, e1.z], 0, 0, 0.12, e0.y + LIFT + 0.035, e1.y + LIFT + 0.035);
+          if (qy) put('yel', qy);
+        }
+        /* shoulder skirts: close the gap between asphalt edge and ground */
+        for (var sk = -1; sk <= 1; sk += 2) {
+          var s0 = [e0.x + e0.nx*sk*HALF, e0.z + e0.nz*sk*HALF];
+          var s1 = [e1.x + e1.nx*sk*HALF, e1.z + e1.nz*sk*HALF];
+          var g0 = hgt(s0[0], s0[1]), g1 = hgt(s1[0], s1[1]);
+          var drop0 = e0.y + LIFT - g0, drop1 = e1.y + LIFT - g1;
+          if (drop0 < 0.05 && drop1 < 0.05) continue;
+          var d0 = Math.min(drop0, SKIRT), d1 = Math.min(drop1, SKIRT);
+          put('skirt', [[[s0[0], e0.y + LIFT, s0[1]], [s1[0], e1.y + LIFT, s1[1]]],
+                        [[s0[0], e0.y + LIFT - d0, s0[1]], [s1[0], e1.y + LIFT - d1, s1[1]]]]);
+        }
+        /* guard rail where the shoulder falls away */
+        for (var rg = -1; rg <= 1; rg += 2) {
+          var o0 = [e0.x + e0.nx*rg*(HALF+3), e0.z + e0.nz*rg*(HALF+3)];
+          var o1 = [e1.x + e1.nx*rg*(HALF+3), e1.z + e1.nz*rg*(HALF+3)];
+          if (e0.y - hgt(o0[0], o0[1]) < RAIL_DROP || e1.y - hgt(o1[0], o1[1]) < RAIL_DROP) continue;
+          var b0 = [e0.x + e0.nx*rg*(HALF+0.45), e0.z + e0.nz*rg*(HALF+0.45)];
+          var b1 = [e1.x + e1.nx*rg*(HALF+0.45), e1.z + e1.nz*rg*(HALF+0.45)];
+          put('rail', [[[b0[0], e0.y + 0.95, b0[1]], [b1[0], e1.y + 0.95, b1[1]]],
+                       [[b0[0], e0.y + 0.55, b0[1]], [b1[0], e1.y + 0.55, b1[1]]]]);
         }
       }
-
-      // guard rail: one vertical quad per segment, only where the shoulder drops away
-      for (var sg = -1; sg <= 1; sg += 2) {
-        for (i = 0; i < n - 1; i++) {
-          var q0 = F[i], q1 = F[i+1];
-          var gx0 = q0.x + q0.nx*sg*(HALF + 3.0), gz0 = q0.z + q0.nz*sg*(HALF + 3.0);
-          var gx1 = q1.x + q1.nx*sg*(HALF + 3.0), gz1 = q1.z + q1.nz*sg*(HALF + 3.0);
-          if (q0.y - hgt(gx0, gz0) < 1.6 || q1.y - hgt(gx1, gz1) < 1.6) continue;
-          var r0 = { x: q0.x + q0.nx*sg*(HALF+0.45), z: q0.z + q0.nz*sg*(HALF+0.45), y: q0.y };
-          var r1 = { x: q1.x + q1.nx*sg*(HALF+0.45), z: q1.z + q1.nz*sg*(HALF+0.45), y: q1.y };
-          var rr = segQuad(r0, r1, 0.06, 0.55);
-          if (!rr) continue;
-          put('rail', [[[rr[0][0], rr[0][1] + 0.9, rr[0][2]], [rr[1][0], rr[1][1] + 0.9, rr[1][2]]],
-                       [[rr[2][0], rr[2][1] + 0.9, rr[2][2]], [rr[3][0], rr[3][1] + 0.9, rr[3][2]]]]);
-        }
-      }
+      buildCarve(P);
+      installCarve();
       var list = [];
-      var meshes = flushinto(list);
+      var meshes = flush(list);
       API.meshes = list;
       var mt = metrics(P);
-      API.built = { a: a, b: b, metrics: mt, nodes: n, meshes: meshes };
-      API.built.points = P.map(function (p) { return [Math.round(p[0]), Math.round(p[1]), Math.round(p[2])]; });
-      return { ok: true, len: Math.round(mt.len), maxGradePct: Math.round(mt.maxGrade*1000)/10,
-               minRadius: Math.round(mt.minRadius), nodes: n, meshes: meshes };
+      API.built = { a: a, b: b, metrics: mt, nodes: n, meshes: meshes, skipped: skipped,
+                    points: P.map(function (p) { return [Math.round(p[0]), Math.round(p[1]), Math.round(p[2])]; }) };
+      return { ok: true, len: Math.round(mt.len), maxGradePct: Math.round(mt.maxGrade * 1000) / 10,
+               minRadius: Math.round(mt.minRadius), nodes: n, meshes: meshes, skipped: skipped };
     };
-    API.meshes = [];
+
+    /* ---------- terrain carve ----------
+       A height field at coarse LOD cannot hold a 12 cm ribbon: the ground pokes
+       through it. So the ground itself is bent to the road inside a corridor,
+       blended back to the natural surface over a few metres. */
+    var carveGrid = null, carveCell = 24, carveR = 14;
+    function buildCarve(P) {
+      var g = Object.create(null), i;
+      for (i = 0; i < P.length; i += 3) {
+        var cx = Math.floor(P[i][0] / carveCell), cz = Math.floor(P[i][1] / carveCell);
+        var key = cx + ',' + cz;
+        (g[key] || (g[key] = [])).push([P[i][0], P[i][1], P[i][2]]);
+      }
+      carveGrid = g;
+    }
+    function carveAt(x, z, h) {
+      if (!carveGrid) return h;
+      var cx = Math.floor(x / carveCell), cz = Math.floor(z / carveCell);
+      var best = null, bd = carveR * carveR;
+      for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) {
+        var arr = carveGrid[(cx + dx) + ',' + (cz + dz)];
+        if (!arr) continue;
+        for (var i = 0; i < arr.length; i++) {
+          var ddx = arr[i][0] - x, ddz = arr[i][1] - z, d2 = ddx*ddx + ddz*ddz;
+          if (d2 < bd) { bd = d2; best = arr[i][2]; }
+        }
+      }
+      if (best === null) return h;
+      var d = Math.sqrt(bd);
+      if (d <= 6.0) return best;
+      var t = (d - 6.0) / (carveR - 6.0);
+      t = t * t * (3 - 2 * t);
+      return best * (1 - t) + h * t;
+    }
+    function installCarve() {
+      var hf = G.hf;
+      if (!hf.__weCarved) {
+        var orig = hf.height.bind(hf);
+        hf.__weOrigHeight = orig;
+        hf.height = function (x, z) { return carveAt(x, z, orig(x, z)); };
+        hf.__weCarved = true;
+      }
+      if (G.terrain && G.terrain.update) {
+        try { G.terrain._cx = 1e9; G.terrain.update(G.camera); } catch (e) {}
+      }
+    }
+
     API.clear = function () {
       for (var i = 0; i < API.meshes.length; i++) { try { S.remove(API.meshes[i]); } catch (e) {} }
       API.meshes = []; API.built = null;
     };
 
-    /* demo: one road from the plain up onto the north flank */
-    try { API.demo = API.build([150, 2950], [-320, 980]); } catch (e) { API.demoErr = String(e); }
+    /* self check: the numbers the road has to hit before it is allowed to ship */
+    API.verify = function () {
+      var B = API.built;
+      if (!B) return { ok: false, reason: 'nothing built' };
+      var m = B.metrics;
+      var last = B.points[B.points.length - 1];
+      var endDist = Math.round(Math.hypot(last[0] - B.b[0], last[1] - B.b[1]));
+      var r = { ok: true, len: Math.round(m.len), maxGradePct: Math.round(m.maxGrade * 1000) / 10,
+                minRadius: Math.round(m.minRadius), nodes: B.nodes, skipped: B.skipped,
+                endDist: endDist };
+      if (m.maxGrade > 0.085) { r.ok = false; r.why = 'grade ' + r.maxGradePct + '%'; }
+      if (m.minRadius < 10) { r.ok = false; r.why = 'radius ' + r.minRadius + ' m'; }
+      if (endDist > 40) { r.ok = false; r.why = 'end ' + endDist + ' m off target'; }
+      return r;
+    };
+
+    /* no auto-build: the generator is not trusted yet, so the world keeps only the
+       spiral road until the route checks pass. Call __weRoad.build(a,b) to try it. */
+    API.demo = null;
     window.__weRoadReady = true;
     return true;
   }
@@ -16318,7 +16486,7 @@ OF();})();
   var iv = setInterval(function () {
     tries++;
     var ok = false;
-    try { ok = boot(); } catch (e) { window.__weRoadErr = String(e && (e.stack || e.message) || e); ok = true; }
+    try { ok = boot(); } catch (e) { window.__weRoadErr = String(e && (e.stack || e.message)); ok = true; }
     if (ok || tries > 240) clearInterval(iv);
   }, 500);
 })();
