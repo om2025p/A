@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v76 — کاوشگر جهان</title>
+<title>World Explorer v77 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -13457,6 +13457,7 @@ var __WE_WORLD_INSTALL = (function () {
   function installTaxis(G) {
     if (G.__weTaxis) return;
     G.__weTaxis = true;
+    window.__weScene = scene;
     var scene = G.scene;
     var YEL = new VA({ color: 0xf2c118, roughness: 0.55, metalness: 0.25 });
     var DARK = new VA({ color: 0x191c20, roughness: 0.85, metalness: 0.1 });
@@ -16072,6 +16073,277 @@ OF();})();
     info.textContent = 'X ' + Math.round(wx) + '   Z ' + Math.round(wz) +
       '   ·   ارتفاع ' + Math.round(h) + ' متر   ·   ' + Math.round(dist) + ' متر از قله';
   });
+})();
+</script>
+<script>
+/* ==== mountain road network, built from the design drawn on map.html ==== */
+(function () {
+  if (window.__weRoadNet) return;
+  window.__weRoadNet = true;
+
+  var LINES = [
+    { type: 'road', pts: [[455,-2233],[591,-2144],[801,-2011],[929,-1918],[1075,-1749],[1116,-1657],[1096,-1519],[1092,-1405],[1082,-1228],[1000,-1087],[846,-991],[500,-945],[267,-932],[-69,-939],[-352,-983],[-497,-1026],[-617,-1104],[-688,-1201],[-796,-1234],[-926,-1252],[-1106,-1300],[-1226,-1358],[-1314,-1435],[-1250,-1551],[-1103,-1641],[-965,-1687],[-769,-1772],[-630,-1836],[-458,-1956],[-339,-2104],[-91,-2133],[56,-2060]] },
+    { type: 'tunnel', pts: [[86,-2045],[144,-2003],[250,-1950],[346,-1899],[448,-1813],[505,-1706]] },
+    { type: 'road', pts: [[501,-1656],[565,-1536],[611,-1427],[444,-1256],[152,-1197],[246,-1105],[468,-1125],[641,-1174],[755,-1271],[810,-1370],[852,-1505],[869,-1641],[781,-1750],[699,-1860],[614,-1903],[537,-1947],[496,-1967]] },
+    { type: 'tunnel', pts: [[447,-1991],[234,-1977],[25,-2044],[-76,-2019],[-52,-2058],[-228,-1955]] },
+    { type: 'road', pts: [[-282,-1915],[-311,-1830],[-256,-1789],[-364,-1745],[-447,-1734],[-517,-1696],[-459,-1678],[-450,-1659],[-558,-1644],[-650,-1628],[-677,-1567],[-624,-1540],[-606,-1516],[-787,-1504],[-830,-1457],[-797,-1412],[-546,-1316],[-429,-1245],[-274,-1228],[-101,-1298],[25,-1355]] }
+  ];
+
+  var HALF = 5.6, LIFT = 0.14;
+
+  function boot() {
+    var G = window.__game;
+    if (!G || !G.hf || !G.hf.height) return false;
+    var S = G.scene || window.__weScene;
+    if (!S) return false;
+    var ref = null;
+    S.traverse(function (o) {
+      if (ref) return;
+      if (o.isMesh && o.geometry && o.geometry.attributes &&
+          o.geometry.attributes.position && o.material &&
+          o.material.isMeshStandardMaterial) ref = o;
+    });
+    if (!ref) return false;
+
+    var Mesh = ref.constructor;
+    var MatC = ref.material.constructor;
+    var GeoC = Object.getPrototypeOf(Object.getPrototypeOf(ref.geometry)).constructor;
+    var F32 = ref.geometry.attributes.position.constructor;
+
+    function mat(color, rough, metal, side) {
+      var m = new MatC({ color: color, roughness: rough === undefined ? 0.9 : rough,
+                         metalness: metal === undefined ? 0.05 : metal });
+      m.side = side === undefined ? 2 : side;
+      return m;
+    }
+    var M_ASPH = mat(0x2c2f35, 0.96, 0.02);
+    var M_LINE = mat(0xe9ecef, 0.8, 0.02);
+    var M_YEL = mat(0xf2c118, 0.8, 0.02);
+    var M_RAIL = mat(0x9aa3ab, 0.55, 0.6);
+    var M_ROCK = mat(0x655a4d, 0.98, 0.02);
+    var M_DARK = mat(0x14161a, 0.99, 0.02);
+    var M_LAMP = mat(0xffd9a0, 0.6, 0.1);
+
+    function catmull(pts, step) {
+      var P = pts, out = [];
+      if (P.length < 2) return out;
+      var ext = [P[0]].concat(P, [P[P.length - 1]]);
+      for (var i = 1; i < ext.length - 2; i++) {
+        var p0 = ext[i - 1], p1 = ext[i], p2 = ext[i + 1], p3 = ext[i + 2];
+        var d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+        var n = Math.max(2, Math.ceil(d / step));
+        for (var k = 0; k < n; k++) {
+          var t = k / n, t2 = t * t, t3 = t2 * t;
+          out.push([
+            0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+            0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+          ]);
+        }
+      }
+      out.push([P[P.length - 1][0], P[P.length - 1][1]]);
+      return out;
+    }
+
+    function frames(pts, flat) {
+      var ys = [], i;
+      var y0 = G.hf.height(pts[0][0], pts[0][1]);
+      var y1 = G.hf.height(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+      for (i = 0; i < pts.length; i++) {
+        ys.push(flat ? y0 + (y1 - y0) * (i / Math.max(1, pts.length - 1))
+                     : G.hf.height(pts[i][0], pts[i][1]));
+      }
+      if (!flat) {
+        for (var pass = 0; pass < 3; pass++) {
+          var sm = ys.slice();
+          for (i = 0; i < ys.length; i++) {
+            var a = ys[Math.max(0, i - 2)], b = ys[Math.max(0, i - 1)];
+            var c = ys[Math.min(ys.length - 1, i + 1)], d = ys[Math.min(ys.length - 1, i + 2)];
+            sm[i] = (a + 2 * b + 2 * ys[i] + 2 * c + d) / 8;
+          }
+          ys = sm;
+        }
+      }
+      var out = [];
+      for (i = 0; i < pts.length; i++) {
+        var pa = pts[Math.max(0, i - 1)], pb = pts[Math.min(pts.length - 1, i + 1)];
+        var tx = pb[0] - pa[0], tz = pb[1] - pa[1], tl = Math.hypot(tx, tz) || 1;
+        out.push({ x: pts[i][0], z: pts[i][1], y: ys[i], nx: -tz / tl, nz: tx / tl });
+      }
+      return out;
+    }
+
+    function addStrip(rows, colorMat) {
+      var pos = [], idx = [], r, c;
+      for (r = 0; r < rows.length; r++) for (c = 0; c < rows[r].length; c++) {
+        pos.push(rows[r][c][0], rows[r][c][1], rows[r][c][2]);
+      }
+      var cols = rows[0].length;
+      for (r = 0; r < rows.length - 1; r++) for (c = 0; c < cols - 1; c++) {
+        var a = r * cols + c, b = a + 1, d2 = a + cols, e = d2 + 1;
+        idx.push(a, d2, b, b, d2, e);
+      }
+      var g = new GeoC();
+      g.setAttribute('position', new F32(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      var m = new Mesh(g, colorMat);
+      m.frustumCulled = false;
+      S.add(m);
+      return m;
+    }
+
+    function ribbon(F, half, dy) {
+      var rows = [];
+      for (var i = 0; i < F.length; i++) {
+        var p = F[i];
+        rows.push([
+          [p.x - p.nx * half, p.y + dy, p.z - p.nz * half],
+          [p.x + p.nx * half, p.y + dy, p.z + p.nz * half]
+        ]);
+      }
+      return addStrip(rows, M_ASPH);
+    }
+    function edgeLine(F, offset, width, dy) {
+      var rows = [];
+      for (var i = 0; i < F.length; i++) {
+        var p = F[i];
+        var cx = p.x + p.nx * offset, cz = p.z + p.nz * offset;
+        rows.push([
+          [cx - p.nx * width / 2, p.y + dy, cz - p.nz * width / 2],
+          [cx + p.nx * width / 2, p.y + dy, cz + p.nz * width / 2]
+        ]);
+      }
+      return addStrip(rows, M_LINE);
+    }
+    function dashes(F, dy) {
+      var rows = null;
+      for (var i = 0; i < F.length; i++) {
+        var on = Math.floor(i / 3) % 2 === 0;
+        if (!on) { if (rows) { addStrip(rows, M_YEL); rows = null; } continue; }
+        var p = F[i];
+        if (!rows) rows = [];
+        rows.push([
+          [p.x - p.nx * 0.14, p.y + dy, p.z - p.nz * 0.14],
+          [p.x + p.nx * 0.14, p.y + dy, p.z + p.nz * 0.14]
+        ]);
+      }
+      if (rows && rows.length > 1) addStrip(rows, M_YEL);
+    }
+    function skirt(F, side, m2) {
+      var rows = [];
+      for (var i = 0; i < F.length; i++) {
+        var p = F[i];
+        var ox = p.nx * side * HALF, oz = p.nz * side * HALF;
+        rows.push([
+          [p.x + ox, p.y + LIFT + 0.02, p.z + oz],
+          [p.x + ox, p.y - 3.2, p.z + oz]
+        ]);
+      }
+      return addStrip(rows, m2);
+    }
+    function railBand(F, side, dy) {
+      var rows = [];
+      for (var i = 0; i < F.length; i++) {
+        var p = F[i];
+        var ox = p.nx * side * (HALF + 0.45), oz = p.nz * side * (HALF + 0.45);
+        rows.push([
+          [p.x + ox, p.y + dy, p.z + oz],
+          [p.x + ox, p.y + dy + 0.85, p.z + oz]
+        ]);
+      }
+      return addStrip(rows, M_RAIL);
+    }
+
+    var made = 0, totalLen = 0;
+    for (var li = 0; li < LINES.length; li++) {
+      var L = LINES[li];
+      var pts = catmull(L.pts, 3);
+      var F = frames(pts, L.type === 'tunnel');
+      for (var q = 1; q < F.length; q++) totalLen += Math.hypot(F[q].x - F[q - 1].x, F[q].z - F[q - 1].z);
+
+      ribbon(F, HALF, LIFT);
+      edgeLine(F, -(HALF - 0.55), 0.18, LIFT + 0.03);
+      edgeLine(F, (HALF - 0.55), 0.18, LIFT + 0.03);
+      dashes(F, LIFT + 0.03);
+      skirt(F, -1, M_ROCK);
+      skirt(F, 1, M_ROCK);
+      made++;
+
+      if (L.type === 'tunnel') {
+        var walls = [], roof = [];
+        for (var i2 = 0; i2 < F.length; i2++) {
+          var p2 = F[i2];
+          walls.push([
+            [p2.x - p2.nx * (HALF + 0.2), p2.y + LIFT, p2.z - p2.nz * (HALF + 0.2)],
+            [p2.x - p2.nx * (HALF + 0.2), p2.y + 7.0, p2.z - p2.nz * (HALF + 0.2)]
+          ]);
+        }
+        addStrip(walls, M_ROCK);
+        walls = [];
+        for (var i3 = 0; i3 < F.length; i3++) {
+          var p3 = F[i3];
+          walls.push([
+            [p3.x + p3.nx * (HALF + 0.2), p3.y + 7.0, p3.z + p3.nz * (HALF + 0.2)],
+            [p3.x + p3.nx * (HALF + 0.2), p3.y + LIFT, p3.z + p3.nz * (HALF + 0.2)]
+          ]);
+        }
+        addStrip(walls, M_ROCK);
+        for (var i4 = 0; i4 < F.length; i4++) {
+          var p4 = F[i4];
+          roof.push([
+            [p4.x - p4.nx * (HALF + 0.2), p4.y + 7.0, p4.z - p4.nz * (HALF + 0.2)],
+            [p4.x + p4.nx * (HALF + 0.2), p4.y + 7.0, p4.z + p4.nz * (HALF + 0.2)]
+          ]);
+        }
+        addStrip(roof, M_DARK);
+        // portal frames at both ends
+        for (var pe = 0; pe < 2; pe++) {
+          var pf = F[pe === 0 ? 0 : F.length - 1];
+          var yawP = Math.atan2(pf.nx, pf.nz);
+          for (var ps = -1; ps <= 1; ps += 2) {
+            var pil = new Mesh(new oiBox(), M_ROCK);
+            pil.scale.set(1.7, 8.4, 1.7);
+            pil.position.set(pf.x + pf.nx * ps * (HALF + 0.85), pf.y + 4.2,
+                             pf.z + pf.nz * ps * (HALF + 0.85));
+            pil.rotation.y = yawP;
+            S.add(pil); made++;
+          }
+          var lin = new Mesh(new oiBox(), M_ROCK);
+          lin.scale.set(2 * (HALF + 1.7), 1.7, 1.7);
+          lin.position.set(pf.x, pf.y + 8.4, pf.z);
+          lin.rotation.y = yawP;
+          S.add(lin); made++;
+        }
+        // lamps inside
+        for (var lk = 8; lk < F.length - 4; lk += 14) {
+          var lp = F[lk];
+          var lm = new Mesh(lamGeo(), M_LAMP);
+          lm.position.set(lp.x, lp.y + 6.2, lp.z);
+          S.add(lm);
+          made++;
+        }
+      } else {
+        railBand(F, -1, LIFT + 0.1);
+        railBand(F, 1, LIFT + 0.1);
+        made++;
+      }
+    }
+
+    function oiBox() { return new (ref.geometry.constructor)(1, 1, 1); }
+    function lamGeo() { return new (ref.geometry.constructor)(0.35, 0.35, 0.35); }
+
+    window.__weRoadNetInfo = { lines: LINES.length, lengthM: Math.round(totalLen), meshes: made };
+    window.__weRoadNetDone = true;
+    return true;
+  }
+
+  var tries = 0;
+  var iv = setInterval(function () {
+    tries++;
+    var ok = false;
+    try { ok = boot(); } catch (e) { window.__weRoadNetErr = String(e && e.message || e); ok = true; }
+    if (ok || tries > 240) clearInterval(iv);
+  }, 500);
 })();
 </script>
 </body>
