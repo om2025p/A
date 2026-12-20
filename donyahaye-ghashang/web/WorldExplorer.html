@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v80 — کاوشگر جهان</title>
+<title>World Explorer v81 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -485,7 +485,6 @@ body.maped #mapEd3DHud{display:none}
   });
 })();
 </script>
-
 
 <!-- ================= loading ================= -->
 <div id="loader">
@@ -7096,7 +7095,6 @@ var __WE_V4 = (function () {
     dg.shovel.rotateZ(0.15);
   }
 
-
   function updateHands(dt) {
     var h = V4.hands;
     if (!h) return;
@@ -7474,7 +7472,6 @@ var __WE_V4 = (function () {
       if (G.hud) G.hud.toast('نسخهٔ ۵: بیابان ۷۵٪ خاکی، چمن نامنظم، چشمه‌های کوچک، بدون دریا (B حفاری)', 8);
     }, 2000);
   }
-
 
   /* ============================================================
      World save / history (localStorage)
@@ -7934,7 +7931,6 @@ var __WE_CLIMB_INSTALL = (function () {
   return install;
 })();
 
-
 /* ==== وسایل کوهنوردی، طناب قابل پرتاب و چیدمان هوشمند کشو ==== */
 var __WE_GEAR_INSTALL = (function () {
   'use strict';
@@ -8118,7 +8114,6 @@ var __WE_GEAR_INSTALL = (function () {
     rope.line.scale.set(1, L, 1);
     rope.line.visible = true;
   }
-
 
   /* ==== ایدهٔ ۳: نمایش موقعیت‌محور دکمه‌ها ==== */
   function gateButtons() {
@@ -8859,7 +8854,6 @@ var __WE_AIR_INSTALL = (function () {
   return install;
 })();
 
-
 ;(function () {
   'use strict';
   function install(game) {
@@ -8891,7 +8885,6 @@ var __WE_AIR_INSTALL = (function () {
   }
   window.__WE_BUTTONS_INSTALL = install;
 })();
-
 
 /* ==== موتور چیدمان: هیچ دکمه‌ای روی دکمهٔ دیگر نمی‌افتد ==== */
 ;(function () {
@@ -9801,7 +9794,6 @@ var __WE_SAM_INSTALL = (function () {
   return install;
 })();
 
-
 __WE_FX_INSTALL = (function () {
   'use strict';
   var G = null, scene = null;
@@ -9978,7 +9970,6 @@ __WE_FX_INSTALL = (function () {
   return install;
 })();
 
-
 __WE_HOLD_INSTALL = (function () {
   'use strict';
   var HOLD = 15.0;           // seconds before the button may be filed away
@@ -10043,7 +10034,6 @@ __WE_HOLD_INSTALL = (function () {
   return install;
 })();
 
-
 /* ============================================================================
    v38 — ویرایشگر نقشه (قلم یکپارچه: هم واحد می‌چیند، هم کوه می‌سازد)
    ============================================================================ */
@@ -10055,7 +10045,6 @@ __WE_EDITOR_INSTALL = (function () {
   var dragging = false, panning = false, lastX = 0, lastY = 0, pinch = 0, brushR = 26, strength = 1;
   var hover = null, iv = null;
   var hcv = null, hctx = null, hw = 2, hh = 2, hstep = 7, hmDirty = true;
-
 
   /* ==========================================================================
      v51 — نمای سه‌بعدی هوایی (بازی در این حالت تعلیق است)
@@ -10705,7 +10694,6 @@ __WE_EDITOR_INSTALL = (function () {
     if (first) first.classList.add('on');
   }
 
-
   /* ==========================================================================
      v44 — دو حالت: ویرایش و نمای استراتژیک
      ========================================================================== */
@@ -10904,7 +10892,6 @@ __WE_EDITOR_INSTALL = (function () {
   }
   return install;
 })();
-
 
 /* ============================================================================
    v40 — سه سامانهٔ ثابت پدافند DustWalk + رهگیر + موشک بالستیک دشمن
@@ -11853,8 +11840,6 @@ __WE_AIRWAR_INSTALL = (function () {
   var MAX_AIRBORNE = 3;               // v53: only three may be up at once
   var TAXI_SPD = 12;                  // slow roll on the apron
 
-
-
   var SPD_TAKEOFF = 104, SPD_CRUISE = 122, SPD_RUN = 158, SPD_STRAFE = 142, SPD_HOME = 98;
   var TURN = 1.55;
   var STANDOFF_MIN = 1750, STANDOFF_MAX = 2400;    // where the AGMs come off
@@ -12550,7 +12535,6 @@ __WE_AGM_INSTALL = (function () {
   return install;
 })();
 
-
 /* ============================================================================
    v49 — پدافند زمینی آسیب‌پذیر + کمپین بمباران راهبردی
    ============================================================================ */
@@ -12715,7 +12699,6 @@ __WE_DEFENSE_INSTALL = (function () {
   return install;
 })();
 
-
 /* ============================================================================
    v49 — بمب‌افکن: فقط وقتی کمربند پدافندی شکسته شد
    ============================================================================ */
@@ -12791,7 +12774,6 @@ __WE_BOMBER_INSTALL = (function () {
   }
   return install;
 })();
-
 
 /* ============================================================================
    v50 — نوار سلامتی شناور برای هر چیزی که بازیکن به آن نزدیک شود
@@ -12907,7 +12889,6 @@ __WE_HPBAR_INSTALL = (function () {
 
   return install;
 })();
-
 
 /* ============================================================================
    CUSTOM WORLD — only terrain + one 20,000 m mountain in the map centre,
@@ -13446,7 +13427,6 @@ var __WE_WORLD_INSTALL = (function () {
       }
     }
   }
-
 
   /* ================= summit taxi service =================
      A few yellow cabs wait on the summit cap with passengers aboard.  Walk up
@@ -16077,394 +16057,7 @@ OF();})();
   });
 })();
 </script>
-<script>
-/* ==== mountain road network v2: grade-limited profile, cut & fill, auto tunnels ====
-   The first pass draped a flat ribbon on the terrain, so grades hit 30%+ and edges
-   floated. This version shapes a road profile that never exceeds MAX_GRADE, lets the
-   road cut into hills and stand on embankments, and covers deep cuts with tunnels. */
-(function () {
-  if (window.__weRoadNet2) return;
-  window.__weRoadNet2 = true;
 
-  var LINES = [
-    { pts: [[455,-2233],[591,-2144],[801,-2011],[929,-1918],[1075,-1749],[1116,-1657],[1096,-1519],[1092,-1405],[1082,-1228],[1000,-1087],[846,-991],[500,-945],[267,-932],[-69,-939],[-352,-983],[-497,-1026],[-617,-1104],[-688,-1201],[-796,-1234],[-926,-1252],[-1106,-1300],[-1226,-1358],[-1314,-1435],[-1250,-1551],[-1103,-1641],[-965,-1687],[-769,-1772],[-630,-1836],[-458,-1956],[-339,-2104],[-91,-2133],[56,-2060]] },
-    { t: 1, pts: [[86,-2045],[144,-2003],[250,-1950],[346,-1899],[448,-1813],[505,-1706]] },
-    { pts: [[501,-1656],[565,-1536],[611,-1427],[444,-1256],[152,-1197],[246,-1105],[468,-1125],[641,-1174],[755,-1271],[810,-1370],[852,-1505],[869,-1641],[781,-1750],[699,-1860],[614,-1903],[537,-1947],[496,-1967]] },
-    { t: 1, pts: [[447,-1991],[234,-1977],[25,-2044],[-76,-2019],[-52,-2058],[-228,-1955]] },
-    { pts: [[-282,-1915],[-311,-1830],[-256,-1789],[-364,-1745],[-447,-1734],[-517,-1696],[-459,-1678],[-450,-1659],[-558,-1644],[-650,-1628],[-677,-1567],[-624,-1540],[-606,-1516],[-787,-1504],[-830,-1457],[-797,-1412],[-546,-1316],[-429,-1245],[-274,-1228],[-101,-1298],[25,-1355]] }
-  ];
-
-  var HALF = 5.5;
-  var MAX_GRADE = 0.085;      // 8.5% — a loaded car still climbs this
-  var BANK_W = 9.0;           // how far the embankment/cut reaches sideways
-  var TUNNEL_DEPTH = 6.0;     // cut deeper than this becomes a tunnel
-
-  function boot() {
-    var G = window.__game;
-    if (!G || !G.hf || !G.hf.height) return false;
-    var S = G.scene;
-    if (!S) return false;
-    var ref = null;
-    S.traverse(function (o) {
-      if (ref) return;
-      if (o.isMesh && o.geometry && o.geometry.attributes &&
-          o.geometry.attributes.position && o.material && o.material.isMeshStandardMaterial) ref = o;
-    });
-    if (!ref) return false;
-
-    var Mesh = ref.constructor, MatC = ref.material.constructor;
-    var GeoC = Object.getPrototypeOf(Object.getPrototypeOf(ref.geometry)).constructor;
-    var F32 = ref.geometry.attributes.position.constructor;
-    var BoxC = ref.geometry.constructor;
-
-    function mat(color, rough, metal) {
-      var m = new MatC({ color: color, roughness: rough === undefined ? 0.95 : rough,
-                         metalness: metal === undefined ? 0.04 : metal });
-      m.side = 2;
-      return m;
-    }
-    var M_ASPH = mat(0x33363c, 0.97, 0.02);
-    var M_LINE = mat(0xe9ecef, 0.85);
-    var M_YEL = mat(0xe8b422, 0.85);
-    var M_BANK = mat(0x8a7a5f, 0.99);
-    var M_RAIL = mat(0xa7b0b8, 0.5, 0.65);
-    var M_ROCK = mat(0x5f5548, 0.99);
-    var M_DARK = mat(0x111318, 0.99);
-
-    /* a straight climb steeper than MAX_GRADE gets hairpins: the segment is replaced
-       by a serpentine whose length is long enough for the height it has to gain */
-    function withSwitchbacks(P) {
-      var out = [P[0]];
-      for (var i = 1; i < P.length; i++) {
-        var a = P[i-1], b = P[i];
-        var d = Math.hypot(b[0]-a[0], b[1]-a[1]);
-        if (d < 1) { out.push(b); continue; }
-        var dh = Math.abs(G.hf.height(b[0], b[1]) - G.hf.height(a[0], a[1]));
-        var needLen = dh / MAX_GRADE;
-        if (needLen <= d * 1.10) { out.push(b); continue; }
-        var tx = (b[0]-a[0]) / d, tz = (b[1]-a[1]) / d;
-        var nx = -tz, nz = tx;
-        var A = Math.min(45, Math.max(12, d * 0.22));
-        var best = null;
-        for (var c = 1; c <= 3 && !best; c++) {
-          var steps = 10 * c, cand = [], len = 0;
-          var prev = a;
-          for (var k = 1; k <= steps; k++) {
-            var t = k / steps;
-            var env = Math.sin(Math.PI * t);
-            var off = A * Math.sin(2 * Math.PI * c * t) * Math.min(1, env * 2);
-            var px = a[0] + (b[0]-a[0]) * t + nx * off;
-            var pz = a[1] + (b[1]-a[1]) * t + nz * off;
-            len += Math.hypot(px - prev[0], pz - prev[1]);
-            prev = [px, pz];
-            cand.push([px, pz]);
-          }
-          if (len >= needLen) best = cand;
-        }
-        if (!best) {
-          // fall back to the widest serpentine we allow
-          var st2 = 40, cand2 = [], prev2 = a;
-          for (var k2 = 1; k2 <= st2; k2++) {
-            var t2 = k2 / st2;
-            var env2 = Math.sin(Math.PI * t2);
-            var off2 = A * Math.sin(2 * Math.PI * 3 * t2) * Math.min(1, env2 * 2);
-            var px2 = a[0] + (b[0]-a[0]) * t2 + nx * off2;
-            var pz2 = a[1] + (b[1]-a[1]) * t2 + nz * off2;
-            cand2.push([px2, pz2]);
-          }
-          best = cand2;
-        }
-        for (var m = 0; m < best.length; m++) out.push(best[m]);
-      }
-      return out;
-    }
-
-    function catmull(pts, step) {
-      var P = pts, out = [];
-      if (P.length < 2) return out;
-      var ext = [P[0]].concat(P, [P[P.length - 1]]);
-      for (var i = 1; i < ext.length - 2; i++) {
-        var p0 = ext[i-1], p1 = ext[i], p2 = ext[i+1], p3 = ext[i+2];
-        var d = Math.hypot(p2[0]-p1[0], p2[1]-p1[1]);
-        var n = Math.max(2, Math.ceil(d / step));
-        for (var k = 0; k < n; k++) {
-          var t = k / n, t2 = t*t, t3 = t2*t;
-          out.push([
-            0.5 * (2*p1[0] + (-p0[0]+p2[0])*t + (2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2 + (-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),
-            0.5 * (2*p1[1] + (-p0[1]+p2[1])*t + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2 + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)
-          ]);
-        }
-      }
-      out.push([P[P.length-1][0], P[P.length-1][1]]);
-      return out;
-    }
-
-    /* a profile that hugs the ground but never exceeds MAX_GRADE: the road cuts
-       through the hills it cannot climb and rides embankments across the dips */
-    /* O(n) slope-limited profile: the cut envelope (always below the ground) and the
-       fill envelope (always above) are both feasible, so their average is feasible
-       and stays as close to the ground as the grade limit allows. */
-    function profile(h, ds, g) {
-      var n = h.length, i, up = new Array(n), dn = new Array(n), cut = new Array(n);
-      up[0] = h[0];
-      for (i = 1; i < n; i++) up[i] = Math.min(h[i], up[i-1] + g * ds[i-1]);
-      dn[n-1] = h[n-1];
-      for (i = n - 2; i >= 0; i--) dn[i] = Math.min(h[i], dn[i+1] + g * ds[i]);
-      for (i = 0; i < n; i++) cut[i] = Math.min(up[i], dn[i]);
-      up[0] = h[0];
-      for (i = 1; i < n; i++) up[i] = Math.max(h[i], up[i-1] - g * ds[i-1]);
-      dn[n-1] = h[n-1];
-      for (i = n - 2; i >= 0; i--) dn[i] = Math.max(h[i], dn[i+1] - g * ds[i]);
-      var r = new Array(n);
-      for (i = 0; i < n; i++) r[i] = 0.5 * (cut[i] + Math.max(up[i], dn[i]));
-      // keep the road within a sane distance of the ground: small embankments, deeper cuts
-      for (i = 0; i < n; i++) r[i] = Math.min(h[i] + 7.0, Math.max(h[i] - 22.0, r[i]));
-      // final safety pass so the endpoint pinning cannot leave a violation
-      for (i = 1; i < n; i++) {
-        if (r[i] > r[i-1] + g*ds[i-1]) r[i] = r[i-1] + g*ds[i-1];
-        if (r[i] < r[i-1] - g*ds[i-1]) r[i] = r[i-1] - g*ds[i-1];
-      }
-      return r;
-    }
-
-    function addStrip(rows, m2) {
-      var pos = [], idx = [], r, c;
-      for (r = 0; r < rows.length; r++) for (c = 0; c < rows[r].length; c++) {
-        pos.push(rows[r][c][0], rows[r][c][1], rows[r][c][2]);
-      }
-      var cols = rows[0].length;
-      for (r = 0; r < rows.length - 1; r++) for (c = 0; c < cols - 1; c++) {
-        var a = r*cols + c, b = a + 1, d2 = a + cols, e = d2 + 1;
-        idx.push(a, d2, b, b, d2, e);
-      }
-      var g = new GeoC();
-      g.setAttribute('position', new F32(pos, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      var m = new Mesh(g, m2);
-      m.frustumCulled = false;
-      S.add(m);
-      return m;
-    }
-
-    var stats = { len: 0, maxGrade: 0, tunnelM: 0, lines: LINES.length, meshes: 0 };
-
-    /* connector: join the drawn loop to the summit road with a serpentine of short
-       legs, so the climb is spread over hairpins instead of one impossible ramp */
-    var CONN_INFO = { ok: false, legs: 0, gap: -1, target: null };
-    (function () {
-      if (!window.__weRoadPoint) return;
-      var rp = window.__weRoadPoint, samples = [], u, q;
-      for (u = 0; u <= 1.0001; u += 0.002) { q = rp(u); samples.push({ x: q[0], y: q[1], z: q[2] }); }
-      var A = { x: 455, z: -2233 }, hA = G.hf.height(A.x, A.z);
-      var best = null, bs = 1e18, i;
-      for (i = 0; i < samples.length; i++) {
-        var s2 = samples[i];
-        var dh = Math.abs(s2.y - hA), dd = Math.hypot(s2.x - A.x, s2.z - A.z);
-        var sc = dd + dh * 10;
-        if (sc < bs) { bs = sc; best = s2; }
-      }
-      if (!best) return;
-      var dx = best.x - A.x, dz = best.z - A.z, L = Math.hypot(dx, dz);
-      CONN_INFO.gap = Math.round(L);
-      if (L < 80) return;
-      var ux = dx / L, uz = dz / L, px = -uz, pz = ux;
-      var legs = Math.max(16, Math.min(64, Math.round(L / 72)));
-      var pts = [[A.x, A.z]];
-      for (var k = 1; k <= legs; k++) {
-        var t = k / legs;
-        var side = (k % 2) ? 1 : -1;
-        var amp = 62 + 26 * Math.sin(k * 0.9) + 11 * Math.cos(k * 2.3);
-        var taper = Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
-        pts.push([A.x + dx * t + px * side * amp * taper,
-                  A.z + dz * t + pz * side * amp * taper]);
-      }
-      LINES.push({ pts: pts });
-      CONN_INFO.ok = true; CONN_INFO.legs = legs;
-      CONN_INFO.target = [Math.round(best.x), Math.round(best.z)];
-    })();
-
-    for (var li = 0; li < LINES.length; li++) {
-      var raw = catmull(withSwitchbacks(LINES[li].pts), 2.5);
-      var pts = [raw[0]], i;
-      for (i = 1; i < raw.length; i++) {
-        if (Math.hypot(raw[i][0]-pts[pts.length-1][0], raw[i][1]-pts[pts.length-1][1]) > 0.8) pts.push(raw[i]);
-      }
-      var n = pts.length;
-      var ds = [];
-      var ground = [];
-      for (i = 0; i < n; i++) {
-        ground.push(G.hf.height(pts[i][0], pts[i][1]));
-        if (i) ds.push(Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]));
-      }
-
-      // a line whose ends differ more than 8.5% can afford cannot be made gentle
-      // without new switchbacks, so let that line use its own (reported) grade
-      var Ltot = 0;
-      for (i = 0; i < ds.length; i++) Ltot += ds[i];
-      var need = Math.abs(ground[n - 1] - ground[0]) / Math.max(1, Ltot);
-      var effGrade = Math.max(MAX_GRADE, need * 1.03);
-      if (effGrade > MAX_GRADE) stats.steepLines = (stats.steepLines || 0) + 1;
-      var road = profile(ground, ds, effGrade);
-      var F = [], nxA = [], nzA = [], grd = 0;
-      for (i = 0; i < n; i++) {
-        var pa = pts[Math.max(0, i-1)], pb = pts[Math.min(n-1, i+1)];
-        var tx = pb[0]-pa[0], tz = pb[1]-pa[1], tl = Math.hypot(tx, tz) || 1;
-        F.push({ x: pts[i][0], z: pts[i][1], y: road[i], nx: -tz/tl, nz: tx/tl });
-        if (i > 2) {
-          var run = ds[i-1] + ds[i-2] + ds[i-3];
-          var g2 = Math.abs(road[i] - road[i-3]) / Math.max(1.0, run);
-          if (g2 > grd) grd = g2;
-        }
-      }
-      stats.maxGrade = Math.max(stats.maxGrade, grd);
-
-      // road surface
-      var rows = [];
-      for (i = 0; i < n; i++) {
-        var p = F[i];
-        rows.push([
-          [p.x - p.nx*HALF, p.y + 0.12, p.z - p.nz*HALF],
-          [p.x + p.nx*HALF, p.y + 0.12, p.z + p.nz*HALF]
-        ]);
-      }
-      addStrip(rows, M_ASPH); stats.meshes++;
-
-      // markings
-      for (var sgn = -1; sgn <= 1; sgn += 2) {
-        var er = [];
-        for (i = 0; i < n; i++) {
-          var q = F[i];
-          var cx = q.x + q.nx*sgn*(HALF-0.5), cz = q.z + q.nz*sgn*(HALF-0.5);
-          er.push([
-            [cx - q.nx*0.09, q.y + 0.15, cz - q.nz*0.09],
-            [cx + q.nx*0.09, q.y + 0.15, cz + q.nz*0.09]
-          ]);
-        }
-        addStrip(er, M_LINE); stats.meshes++;
-      }
-      var drow = null, alt = 0;
-      for (i = 0; i < n; i++) {
-        if (Math.floor(i/3) % 2 === 0) {
-          var q2 = F[i];
-          if (!drow) drow = [];
-          drow.push([
-            [q2.x - q2.nx*0.12, q2.y + 0.15, q2.z - q2.nz*0.12],
-            [q2.x + q2.nx*0.12, q2.y + 0.15, q2.z + q2.nz*0.12]
-          ]);
-        } else if (drow) { if (drow.length > 1) { addStrip(drow, M_YEL); stats.meshes++; } drow = null; }
-      }
-
-      // embankment / cut slopes: always connect the edge to the terrain
-      for (var side = -1; side <= 1; side += 2) {
-        var bank = [];
-        for (i = 0; i < n; i++) {
-          var b1 = F[i];
-          var ox1 = b1.nx*side*HALF, oz1 = b1.nz*side*HALF;
-          var gy = G.hf.height(b1.x + b1.nx*side*6, b1.z + b1.nz*side*6);
-          var dh2 = Math.abs(b1.y - gy);
-          var w = Math.max(6, Math.min(34, dh2 * 1.7));
-          var ox2 = b1.nx*side*w, oz2 = b1.nz*side*w;
-          var gy2 = G.hf.height(b1.x + ox2, b1.z + oz2);
-          bank.push([
-            [b1.x + ox1, b1.y + 0.10, b1.z + oz1],
-            [b1.x + ox2, Math.min(gy2, b1.y) + 0.05, b1.z + oz2]
-          ]);
-        }
-        addStrip(bank, M_BANK); stats.meshes++;
-      }
-
-      // tunnel where the cut is deeper than TUNNEL_DEPTH (and never inside it on top)
-      var deep = [];
-      for (i = 0; i < n; i++) deep.push(!!LINES[li].t);
-      var runs = [], start = -1;
-      for (i = 0; i <= n; i++) {
-        var on = i < n && deep[i];
-        if (on && start < 0) start = i;
-        if ((!on || i === n) && start >= 0) { if (i - start > 3) runs.push([start, i-1]); start = -1; }
-      }
-      for (var rr = 0; rr < runs.length; rr++) {
-        var a2 = runs[rr][0], b2 = runs[rr][1], seg = [];
-        for (i = a2; i <= b2; i++) seg.push(F[i]);
-        for (i = a2; i <= b2; i++) { stats.tunnelM += (i > a2 ? ds[i-1] : 0); }
-        var T = 7.2;
-        for (var sd = -1; sd <= 1; sd += 2) {
-          var wl = [];
-          for (i = 0; i < seg.length; i++) {
-            var s2 = seg[i];
-            wl.push([
-              [s2.x + s2.nx*sd*(HALF+0.15), s2.y + 0.1, s2.z + s2.nz*sd*(HALF+0.15)],
-              [s2.x + s2.nx*sd*(HALF+0.15), s2.y + T, s2.z + s2.nz*sd*(HALF+0.15)]
-            ]);
-          }
-          addStrip(wl, M_ROCK); stats.meshes++;
-        }
-        var rf = [];
-        for (i = 0; i < seg.length; i++) {
-          var s3 = seg[i];
-          rf.push([
-            [s3.x - s3.nx*(HALF+0.15), s3.y + T, s3.z - s3.nz*(HALF+0.15)],
-            [s3.x + s3.nx*(HALF+0.15), s3.y + T, s3.z + s3.nz*(HALF+0.15)]
-          ]);
-        }
-        addStrip(rf, M_DARK); stats.meshes++;
-        // portal frames
-        for (var pe = 0; pe < 2; pe++) {
-          var pf = seg[pe === 0 ? 0 : seg.length - 1];
-          var yawP = Math.atan2(pf.nx, pf.nz);
-          for (var ps = -1; ps <= 1; ps += 2) {
-            var pil = new Mesh(new BoxC(1, 1, 1), M_ROCK);
-            pil.scale.set(1.5, 8.0, 1.5);
-            pil.position.set(pf.x + pf.nx*ps*(HALF+0.8), pf.y + 4.0, pf.z + pf.nz*ps*(HALF+0.8));
-            pil.rotation.y = yawP; S.add(pil); stats.meshes++;
-          }
-          var lin = new Mesh(new BoxC(1, 1, 1), M_ROCK);
-          lin.scale.set(2*(HALF+1.55), 1.5, 1.5);
-          lin.position.set(pf.x, pf.y + 8.0, pf.z);
-          lin.rotation.y = yawP; S.add(lin); stats.meshes++;
-        }
-      }
-
-      // guard rail only where the ground falls away from the road
-      for (var sg2 = -1; sg2 <= 1; sg2 += 2) {
-        var band = [];
-        for (i = 0; i < n; i++) {
-          var r3 = F[i];
-          var gx = r3.x + r3.nx*sg2*(HALF+2.6), gz = r3.z + r3.nz*sg2*(HALF+2.6);
-          var drop = r3.y - G.hf.height(gx, gz);
-          if (drop > 1.2) {
-            band.push([
-              [r3.x + r3.nx*sg2*(HALF+0.45), r3.y + 0.95, r3.z + r3.nz*sg2*(HALF+0.45)],
-              [r3.x + r3.nx*sg2*(HALF+0.45), r3.y + 0.2, r3.z + r3.nz*sg2*(HALF+0.45)]
-            ]);
-          } else if (band.length > 1) { addStrip(band, M_RAIL); stats.meshes++; band = []; }
-          else band = [];
-        }
-        if (band.length > 1) { addStrip(band, M_RAIL); stats.meshes++; }
-      }
-
-      for (i = 1; i < n; i++) stats.len += ds[i-1];
-    }
-
-    window.__weRoadNetInfo2 = {
-      lines: stats.lines, steepLines: stats.steepLines || 0, lengthM: Math.round(stats.len),
-      maxGradePct: Math.round(stats.maxGrade * 1000) / 10,
-      tunnelM: Math.round(stats.tunnelM), meshes: stats.meshes
-    };
-    window.__weRoadNetInfo2.connector = CONN_INFO;
-    window.__weRoadNetDone2 = true;
-    return true;
-  }
-
-  var tries = 0;
-  var iv = setInterval(function () {
-    tries++;
-    var ok = false;
-    try { ok = boot(); } catch (e) { window.__weRoadNetErr = String(e && (e.stack || e.message) || e); ok = true; }
-    if (ok || tries > 240) clearInterval(iv);
-  }, 500);
-})();
-</script>
 </body>
 </html>
 
