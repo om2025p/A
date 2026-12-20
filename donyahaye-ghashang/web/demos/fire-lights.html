@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>مدل‌های نور آتش — انتخاب</title>
+<style>
+  html,body{margin:0;height:100%;background:#05080c;overflow:hidden;
+    font-family:system-ui,Tahoma,sans-serif;color:#e8eef4;-webkit-tap-highlight-color:transparent}
+  canvas{display:block;width:100%;height:100%}
+  #hud{position:fixed;inset:0 0 auto 0;padding:10px 14px;text-align:center;
+    background:linear-gradient(#000c,#0000);pointer-events:none;z-index:5}
+  #hud b{font-size:15px}
+  #hud span{display:block;font-size:12px;opacity:.75;margin-top:4px}
+  #pick{position:fixed;inset:auto 0 0 0;display:flex;gap:6px;justify-content:center;
+    padding:10px;background:linear-gradient(#0000,#000c);z-index:5}
+  #pick button{flex:1;max-width:110px;padding:10px 6px;border-radius:12px;cursor:pointer;
+    border:1px solid #2b4050;background:#101c26;color:#cfe3ef;font:700 13px system-ui,Tahoma}
+  #pick button.on{background:#ffb43c;color:#22160a;border-color:#ffd07a}
+  #tip{position:fixed;inset:auto 0 64px 0;text-align:center;font-size:12px;color:#9fb6c6;z-index:4}
+</style>
+</head>
+<body>
+<div id="hud">
+  <b>کدام نور آتش طبیعی‌تر است؟</b>
+  <span>هر پنج مدل در یک محیط، با همان فاصله و همان شعله — شماره را بگو تا در بازی بگذارم</span>
+</div>
+<canvas id="c"></canvas>
+<div id="tip">برای دیدن از نزدیک، شماره را بزن</div>
+<div id="pick"></div>
+
+<script src="https://unpkg.com/three@0.150.1/build/three.min.js"></script>
+<script>
+window.__lastErr = '';
+window.addEventListener('error', function (e) {
+  window.__lastErr = (e.message || 'err') + ' @' + (e.filename || '?') + ':' + (e.lineno || 0);
+});
+</script>
+<script>
+(function () {
+  'use strict';
+  var renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  try { renderer.useLegacyLights = false; } catch (e) {}
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x070c12);
+  scene.fog = new THREE.Fog(0x070c12, 34, 120);
+
+  var camera = new THREE.PerspectiveCamera(52, 1, 0.1, 300);
+  var buttons = [];
+
+  // very dim moon so the fire is what you actually see
+  scene.add(new THREE.HemisphereLight(0x2a3a4d, 0x0a0a08, 0.22));
+
+  // ---- ground
+  var groundMat = new THREE.MeshStandardMaterial({ color: 0xc2a26d, roughness: 0.97, metalness: 0 });
+  var ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  // a few rocks so the falloff is readable
+  var rockMat = new THREE.MeshStandardMaterial({ color: 0x8b8375, roughness: 1 });
+  for (var i = 0; i < 26; i++) {
+    var s = 0.25 + Math.random() * 0.55;
+    var r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+    r.position.set((Math.random() - 0.5) * 48, s * 0.5, (Math.random() - 0.5) * 14);
+    r.rotation.set(Math.random(), Math.random(), Math.random());
+    scene.add(r);
+  }
+
+  // ---- soft radial gradient used by the disc models
+  function gradientTexture() {
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = 256;
+    var g = cv.getContext('2d');
+    var grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grd.addColorStop(0.00, 'rgba(255,240,210,0.90)');
+    grd.addColorStop(0.25, 'rgba(255,205,140,0.45)');
+    grd.addColorStop(0.60, 'rgba(255,165,85,0.16)');
+    grd.addColorStop(1.00, 'rgba(255,140,60,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 256, 256);
+    var t = new THREE.CanvasTexture(cv);
+    t.needsUpdate = true;
+    return t;
+  }
+  var TEX = gradientTexture();
+
+  function dotTexture() {
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    var g = cv.getContext('2d');
+    var grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,240,205,1)');
+    grd.addColorStop(0.35, 'rgba(255,175,90,0.55)');
+    grd.addColorStop(1, 'rgba(255,140,60,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 128, 128);
+    var t = new THREE.CanvasTexture(cv);
+    t.needsUpdate = true;
+    return t;
+  }
+  var DOT = dotTexture();
+
+  function label(text, sub) {
+    var cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 128;
+    var g = cv.getContext('2d');
+    g.fillStyle = 'rgba(6,12,18,0.72)';
+    g.fillRect(0, 0, 256, 128);
+    g.strokeStyle = 'rgba(255,180,60,0.85)';
+    g.lineWidth = 4;
+    g.strokeRect(2, 2, 252, 124);
+    g.fillStyle = '#ffcf7a';
+    g.font = 'bold 56px system-ui,Tahoma';
+    g.textAlign = 'center';
+    g.fillText(text, 128, 66);
+    g.fillStyle = '#bcd3e2';
+    g.font = '600 26px system-ui,Tahoma';
+    g.fillText(sub, 128, 106);
+    var t = new THREE.CanvasTexture(cv);
+    t.needsUpdate = true;
+    var m = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false });
+    var sp = new THREE.Sprite(m);
+    sp.scale.set(2.2, 1.1, 1);
+    return sp;
+  }
+
+  // ---- one campfire: logs + flame
+  function makeFire(x, z) {
+    var g = new THREE.Group();
+    g.position.set(x, 0, z);
+    var logMat = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 1 });
+    for (var i = 0; i < 4; i++) {
+      var log = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.85, 7), logMat);
+      log.rotation.z = Math.PI / 2;
+      log.rotation.y = i * Math.PI / 4;
+      log.position.y = 0.1;
+      g.add(log);
+    }
+    var flameMat = new THREE.MeshBasicMaterial({ color: 0xff7a18 });
+    flameMat.toneMapped = false;
+    var flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.2, 12), flameMat);
+    flame.position.y = 0.75;
+    g.add(flame);
+    var coreMat = new THREE.MeshBasicMaterial({ color: 0xffd070 });
+    coreMat.toneMapped = false;
+    var core = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.7, 8), coreMat);
+    core.position.y = 0.6;
+    g.add(core);
+    var light = new THREE.PointLight(0xff9b4a, 0, 0, 2);
+    light.position.set(0, 0.75, 0);
+    g.add(light);
+    scene.add(g);
+    return { group: g, flame: flame, core: core, light: light };
+  }
+
+  function disc(radius, opacity) {
+    var m = new THREE.Mesh(new THREE.CircleGeometry(radius, 40),
+      new THREE.MeshBasicMaterial({ map: TEX, transparent: true, opacity: opacity,
+        blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffa14a }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.03;
+    return m;
+  }
+
+  function halo(size, opacity) {
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({ map: DOT, transparent: true, opacity: opacity,
+        blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffb45a }));
+    m.position.y = 0.8;
+    return m;
+  }
+
+  var X = [-11.2, -5.6, 0, 5.6, 11.2];
+  var fires = [], models = [];
+
+  // 1: exactly what the game does today - fake light, no real light source
+  models.push({
+    name: 'دیسک نرم (فعلی بازی)',
+    build: function (f) {
+      var d = disc(10, 0.55);
+      f.group.add(d);
+      return { d: d };
+    },
+    update: function (f, st, t) {
+      var k = 0.94 + Math.sin(t * 11 + f.group.position.x) * 0.06;
+      st.d.material.opacity = 0.55 * k;
+      f.flame.scale.setScalar(0.94 + Math.sin(t * 15) * 0.06);
+    }
+  });
+
+  // 2: real point light, physical inverse-square, no range limit
+  models.push({
+    name: 'نقطه‌ای فیزیکی',
+    build: function (f) {
+      f.light.distance = 0;
+      return {};
+    },
+    update: function (f, st, t) {
+      f.light.intensity = 26 * (0.88 + 0.12 * Math.sin(t * 12.5 + f.group.position.x));
+    }
+  });
+
+  // 3: point light that stops at 10 m (bounded falloff)
+  models.push({
+    name: 'نقطه‌ای ۱۰ متری',
+    build: function (f) {
+      f.light.distance = 10;
+      return {};
+    },
+    update: function (f, st, t) {
+      f.light.intensity = 8 * (0.88 + 0.12 * Math.sin(t * 12.5 + f.group.position.x));
+    }
+  });
+
+  // 4: real light + small bounce disc + halo on the flame
+  models.push({
+    name: 'ترکیبی (نور + تابش)',
+    build: function (f) {
+      f.light.distance = 9;
+      var d = disc(4.5, 0.28);
+      var h = halo(2.2, 0.22);
+      f.group.add(d); f.group.add(h);
+      return { d: d, h: h };
+    },
+    update: function (f, st, t) {
+      var n = 0.86 + 0.14 * Math.sin(t * 12.5 + f.group.position.x);
+      f.light.intensity = 11 * n;
+      st.d.material.opacity = 0.28 * (0.9 + 0.1 * n);
+      st.h.quaternion.copy(camera.quaternion);
+      st.h.material.opacity = 0.22 * (0.85 + 0.3 * n);
+    }
+  });
+
+  // 5: warm long reach + strong flicker + bright halo, reads from far away
+  models.push({
+    name: 'دوردست (مشعل)',
+    build: function (f) {
+      f.light.distance = 16;
+      f.light.color.setHex(0xffa855);
+      var h = halo(3.4, 0.30);
+      f.group.add(h);
+      return { h: h };
+    },
+    update: function (f, st, t) {
+      var n = 0.78 + 0.22 * Math.sin(t * 9 + f.group.position.x) * Math.sin(t * 21);
+      f.light.intensity = 15 * n;
+      st.h.quaternion.copy(camera.quaternion);
+      st.h.material.opacity = 0.30 * (0.8 + 0.4 * n);
+      f.flame.scale.set(1 + n * 0.12, 0.9 + n * 0.2, 1 + n * 0.12);
+    }
+  });
+
+  for (var m = 0; m < models.length; m++) {
+    var f = makeFire(X[m], 0);
+    var st = models[m].build(f);
+    fires.push({ f: f, st: st, model: m });
+    var lb = label(String(m + 1), models[m].name);
+    lb.position.set(X[m], 2.6, 0);
+    scene.add(lb);
+  }
+
+  // ---- camera + picking
+  var camTarget = new THREE.Vector3(0, 1.2, 0);
+  var camPos = new THREE.Vector3(0, 6.2, 17);
+  var wantPos = camPos.clone(), wantTarget = camTarget.clone();
+
+  var portrait = false;
+  function layout() {
+    var w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    var nowPortrait = w / h < 0.95;
+    if (nowPortrait !== portrait) {
+      portrait = nowPortrait;
+      resetView();
+      if (portrait && buttons.length) setTimeout(function () { select(0); }, 60);
+    }
+  }
+  function resetView() {
+    if (portrait) { wantPos.set(0, 10.5, 30); wantTarget.set(0, 1.4, 0); }
+    else { wantPos.set(0, 5.4, 15.5); wantTarget.set(0, 1.2, 0); }
+  }
+  addEventListener('resize', layout);
+  layout();
+
+  var pick = document.getElementById('pick');
+  function select(i) {
+    if (buttons.length) buttons.forEach(function (b, k) { b.className = k === i ? 'on' : ''; });
+    if (i < 0) { resetView(); return; }
+    var x = X[i];
+    wantPos.set(x * 0.9, portrait ? 3.4 : 2.8, portrait ? 9.5 : 7.6);
+    wantTarget.set(x, 1.0, 0);
+  }
+  for (var b2 = 0; b2 < 6; b2++) {
+    var btn = document.createElement('button');
+    btn.textContent = b2 === 5 ? 'همه' : String(b2 + 1);
+    btn.onclick = (function (k) { return function () { select(k === 5 ? -1 : k); }; })(b2);
+    pick.appendChild(btn);
+    buttons.push(btn);
+  }
+  buttons[5].className = 'on';
+  if (portrait) setTimeout(function () { select(0); }, 120);
+
+  document.getElementById('c').addEventListener('pointerdown', function (e) {
+    // tap a fire on screen to zoom it
+    var mx = (e.clientX / innerWidth) * 2 - 1, my = -(e.clientY / innerHeight) * 2 + 1;
+    var best = -1, bestD = 0.16;
+    for (var i = 0; i < X.length; i++) {
+      var v = new THREE.Vector3(X[i], 0.9, 0).project(camera);
+      var d = Math.hypot(v.x - mx, v.y - my);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best >= 0) select(best);
+  });
+
+  var t0 = performance.now();
+  function frame(now) {
+    var t = (now - t0) / 1000;
+    for (var i = 0; i < fires.length; i++) {
+      var rec = fires[i];
+      models[rec.model].update(rec.f, rec.st, t);
+    }
+    camPos.lerp(wantPos, 0.06);
+    camTarget.lerp(wantTarget, 0.06);
+    camera.position.copy(camPos);
+    camera.lookAt(camTarget);
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  window.__demoReady = true;
+  window.__cam = function () {
+    return { p: camera.position.toArray().map(function (v) { return +v.toFixed(2); }),
+             t: camTarget.toArray().map(function (v) { return +v.toFixed(2); }), portrait: portrait };
+  };
+  window.__pick = select;
+})();
+</script>
+</body>
+</html>
