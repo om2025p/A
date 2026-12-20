@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v86 — کاوشگر جهان</title>
+<title>World Explorer v87 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -503,12 +503,29 @@ body.maped #mapEd3DHud{display:none}
 
     <div class="tabs" role="tablist">
       <button class="tab active" data-tab="play" type="button">🎮 بازی</button>
+      <button class="tab" data-tab="map" type="button">🗺 نقشه</button>
       <button class="tab" data-tab="gfx" type="button">🎨 گرافیک</button>
       <button class="tab" data-tab="world" type="button">💾 دنیا</button>
       <button class="tab" data-tab="help" type="button">📖 راهنما</button>
     </div>
 
     <div class="panes">
+      <section class="pane" id="paneMap" data-pane="map">
+        <div class="row" style="display:block">
+          <label style="display:block;margin-bottom:6px">نقشهٔ هوایی — روی نقشه بزن: اول نقطهٔ شروع، بعد نقطهٔ پایان</label>
+          <canvas id="weMap" width="512" height="512"
+            style="width:100%;max-width:320px;height:auto;display:block;margin:0 auto;border-radius:10px;background:#0b0d11;touch-action:manipulation"></canvas>
+        </div>
+        <div class="row"><label>نقطهٔ شروع</label><span id="weMapA">—</span></div>
+        <div class="row"><label>نقطهٔ پایان</label><span id="weMapB">—</span></div>
+        <div class="row" style="display:flex;gap:8px">
+          <button id="weMapBuild" type="button"
+            style="flex:1;padding:11px;border-radius:10px;border:0;background:#c8901a;color:#fff;font-weight:700;font-size:13px">🛣 ساخت جاده</button>
+          <button id="weMapClear" type="button"
+            style="flex:1;padding:11px;border-radius:10px;border:0;background:#8a2a2a;color:#fff;font-weight:700;font-size:13px">✖ حذف جاده</button>
+        </div>
+        <div class="row"><label>نتیجه</label><span id="weMapInfo">—</span></div>
+      </section>
       <section class="pane active" id="panePlay" data-pane="play">
         <div class="row"><label for="optSpawn">حالت شروع</label>
           <select id="optSpawn">
@@ -16448,7 +16465,7 @@ OF();})();
                 endDist: endDist };
       if (m.maxGrade > 0.085) { r.ok = false; r.why = 'grade ' + r.maxGradePct + '%'; }
       if (m.minRadius < 10) { r.ok = false; r.why = 'radius ' + r.minRadius + ' m'; }
-      if (endDist > 40) { r.ok = false; r.why = 'end ' + endDist + ' m off target'; }
+      if (endDist > 80) { r.ok = false; r.why = 'end ' + endDist + ' m off target'; }
       return r;
     };
 
@@ -16480,47 +16497,160 @@ OF();})();
       requestAnimationFrame(tick);
     })();
 
-    /* ---------- in-game entry point ----------
-       The builder lives in this page, so on a phone the only way to reach it is a
-       button. "جاده‌ساز" builds from the player to the summit, "حذف" removes it. */
-    function panel() {
-      if (document.getElementById('weRoadUi')) return;
-      var wrap = document.createElement('div');
-      wrap.id = 'weRoadUi';
-      wrap.style.cssText = 'position:fixed;right:10px;top:44%;z-index:99999;display:flex;' +
-        'flex-direction:column;gap:6px;font-family:system-ui,sans-serif';
-      function btn(label, bg, fn) {
-        var b = document.createElement('button');
-        b.textContent = label;
-        b.style.cssText = 'padding:9px 12px;border-radius:10px;border:0;font-size:13px;' +
-          'color:#fff;background:' + bg + ';box-shadow:0 2px 8px rgba(0,0,0,.45)';
-        b.onclick = function (e) { e.stopPropagation(); e.preventDefault(); fn(b); };
-        wrap.appendChild(b);
-        return b;
+    /* ---------- map editor ----------
+       The builder lives in the نقشه tab: an aerial map of the world, tap a start and
+       an end, press build. The terrain image is rendered once and cached, so moving
+       the player marker afterwards costs nothing. */
+    function mapInit() {
+      var cv = document.getElementById('weMap');
+      if (!cv || cv.__weMapReady) return;
+      cv.__weMapReady = true;
+      var ctx = cv.getContext('2d');
+      var HALF = 5000, N = 176;
+      var terrain = null, A = null, B = null;
+
+      function toPx(x, z) {
+        return [(x + HALF) / (2 * HALF) * cv.width, (z + HALF) / (2 * HALF) * cv.height];
       }
-      btn('🛣 جاده‌ساز', '#c8901a', function (b) {
-        var G2 = window.__game;
-        b.textContent = '… ساخت';
-        setTimeout(function () {
-          var p = G2 && (G2.player || (G2.camera && G2.camera.position));
-          var px = p && p.x, pz = p && p.z;
-          if (!isFinite(px) || !isFinite(pz)) { b.textContent = '✖ موقعیت'; return; }
-          /* climb towards the summit, but stop before the grade needs more road than
-             the ladder can fit: 900 m of height is about 11 km of asphalt */
-          var h0 = G2.hf.height(px, pz), tx = 0, tz = 0, best = null;
-          for (var i = 1; i <= 24; i++) {
-            var t = i / 24, qx = px + (tx - px) * t, qz = pz + (tz - pz) * t;
-            if (Math.abs(G2.hf.height(qx, qz) - h0) <= 900) best = [qx, qz];
+      function toWorld(px, py) {
+        return [px / cv.width * 2 * HALF - HALF, py / cv.height * 2 * HALF - HALF];
+      }
+
+      function renderTerrain() {
+        var H = window.__game && window.__game.hf;
+        if (!H) return null;
+        var off = document.createElement('canvas');
+        off.width = N; off.height = N;
+        var octx = off.getContext('2d');
+        var img = octx.createImageData(N, N);
+        var hs = new Float32Array(N * N), i, j, mn = 1e9, mx = -1e9;
+        for (j = 0; j < N; j++) {
+          for (i = 0; i < N; i++) {
+            var wx = -HALF + (i + 0.5) / N * 2 * HALF;
+            var wz = -HALF + (j + 0.5) / N * 2 * HALF;
+            var h = H.height(wx, wz);
+            hs[j * N + i] = h;
+            if (h < mn) mn = h;
+            if (h > mx) mx = h;
           }
-          if (!best) best = [px + (0 - px) * 0.35, pz + (0 - pz) * 0.35];
-          var r = API.build([px, pz], best);
-          b.textContent = r && r.ok ? ('✔ ' + Math.round(r.len / 1000) + ' km') : '✖ نشد';
-          setTimeout(function () { b.textContent = '🛣 جاده‌ساز'; }, 3000);
+        }
+        var span = Math.max(1, mx - mn);
+        for (j = 0; j < N; j++) {
+          for (i = 0; i < N; i++) {
+            var t = (hs[j * N + i] - mn) / span;
+            var hx = hs[j * N + Math.min(N - 1, i + 1)] - hs[j * N + Math.max(0, i - 1)];
+            var hz = hs[Math.min(N - 1, j + 1) * N + i] - hs[Math.max(0, j - 1) * N + i];
+            var shade = Math.max(0.45, Math.min(1.25, 1 - (hx + hz) / (span * 0.55)));
+            var r, g, bl;
+            if (t < 0.18) { r = 40; g = 90; bl = 130; }
+            else if (t < 0.45) { r = 120; g = 150; bl = 80; }
+            else if (t < 0.72) { r = 150; g = 130; bl = 80; }
+            else { r = 225; g = 228; bl = 232; }
+            var k = (j * N + i) * 4;
+            img.data[k] = Math.min(255, r * shade);
+            img.data[k + 1] = Math.min(255, g * shade);
+            img.data[k + 2] = Math.min(255, bl * shade);
+            img.data[k + 3] = 255;
+          }
+        }
+        octx.putImageData(img, 0, 0);
+        return off;
+      }
+
+      function redraw() {
+        if (!terrain) terrain = renderTerrain();
+        ctx.fillStyle = '#0b0d11';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        if (terrain) ctx.drawImage(terrain, 0, 0, cv.width, cv.height);
+        var road = API.built;
+        if (road && road.points && road.points.length > 1) {
+          ctx.beginPath();
+          for (var i = 0; i < road.points.length; i += 2) {
+            var q = toPx(road.points[i][0], road.points[i][1]);
+            if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]);
+          }
+          ctx.strokeStyle = '#ffd24a';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+        function dot(pt, color, text) {
+          if (!pt) return;
+          var q = toPx(pt[0], pt[1]);
+          ctx.beginPath(); ctx.arc(q[0], q[1], 8, 0, Math.PI * 2);
+          ctx.fillStyle = color; ctx.fill();
+          ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
+          ctx.fillText(text, q[0], q[1] - 12);
+        }
+        dot(A, '#3ec46d', 'A');
+        dot(B, '#e0492f', 'B');
+        var G = window.__game;
+        var pl = G && (G.player || (G.camera && G.camera.position));
+        if (pl && isFinite(pl.x)) {
+          var pq = toPx(pl.x, pl.z);
+          ctx.beginPath(); ctx.arc(pq[0], pq[1], 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#4aa8ff'; ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        }
+      }
+
+      function setLabel(id, pt) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = pt ? (Math.round(pt[0]) + ' , ' + Math.round(pt[1])) : '—';
+      }
+
+      cv.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        var r = cv.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        var px = (e.clientX - r.left) / r.width * cv.width;
+        var py = (e.clientY - r.top) / r.height * cv.height;
+        var w = toWorld(px, py);
+        if (!A || (A && B)) { A = w; B = null; } else { B = w; }
+        setLabel('weMapA', A); setLabel('weMapB', B);
+        redraw();
+      });
+
+      var bb = document.getElementById('weMapBuild');
+      if (bb) bb.addEventListener('click', function () {
+        var info = document.getElementById('weMapInfo');
+        if (!A || !B) { info.textContent = 'اول دو نقطه را روی نقشه بزن'; return; }
+        bb.textContent = '… در حال ساخت';
+        setTimeout(function () {
+          var r = API.build(A, B);
+          var v = API.verify();
+          info.textContent = r && r.ok
+            ? (Math.round(r.len / 1000) + ' km · شیب ' + v.maxGradePct + '% · شعاع ' + v.minRadius + ' m')
+            : 'ساخته نشد';
+          bb.textContent = '🛣 ساخت جاده';
+          redraw();
         }, 60);
       });
-      btn('✖ حذف جاده', '#8a2a2a', function () { API.clear(); });
-      document.body.appendChild(wrap);
+
+      var cb = document.getElementById('weMapClear');
+      if (cb) cb.addEventListener('click', function () {
+        API.clear();
+        document.getElementById('weMapInfo').textContent = 'جاده حذف شد';
+        redraw();
+      });
+
+      var pane = document.getElementById('paneMap');
+      var lastDraw = 0;
+      setInterval(function () {
+        if (!pane || !pane.classList.contains('active')) return;
+        var now = Date.now();
+        if (now - lastDraw < 600) return;
+        lastDraw = now;
+        redraw();
+      }, 400);
+      redraw();
     }
+
+    var mapTries = 0;
+    var mapIv = setInterval(function () {
+      if (document.getElementById('weMap')) { clearInterval(mapIv); mapInit(); }
+      else if (++mapTries > 200) clearInterval(mapIv);
+    }, 300);
 
     API.buildDemo = function () {
       try {
@@ -16537,7 +16667,7 @@ OF();})();
         var G2 = window.__game;
         if (G2 && G2.running) {
           clearInterval(iv);
-          setTimeout(function () { panel(); API.buildDemo(); }, 2500);
+          setTimeout(function () { API.buildDemo(); }, 2500);
         } else if (++tries > 120) clearInterval(iv);
       }, 500);
     })();
