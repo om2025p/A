@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fallback launcher icon for Android 5-7, which cannot read adaptive icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0F2338" android:pathData="M0,0 H108 V108 H0 Z" />
+    <path android:fillColor="#FFD95E" android:pathData="M70,32 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+    <path android:fillColor="#3E6F98" android:pathData="M18,80 L40,44 L58,80 Z" />
+    <path android:fillColor="#CFE3EF" android:pathData="M44,80 L66,38 L88,80 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M66,38 L75,55 L70,52 L66,58 L61,51 L57,55 Z" />
+    <path android:fillColor="#2E5A3A" android:pathData="M12,80 L96,80 L96,92 L12,92 Z" />
+</vector>
