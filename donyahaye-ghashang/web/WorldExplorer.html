@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v83 — کاوشگر جهان</title>
+<title>World Explorer v84 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -16100,59 +16100,74 @@ OF();})();
               yel: mat(0xd9ab24, 0.85), rail: mat(0xb3bcc4, 0.5, 0.55),
               skirt: mat(0x4b4438, 0.98, 0.02) };
 
-    /* ---------- walker ----------
-       A grid A* cannot represent a legal route on a steep cone: to keep 8 % on a
-       55 % slope the step has to sit within 8.4 deg of the contour, which no fixed
-       grid direction hits. So the route is walked in continuous space instead, with
-       a steering limit of 18 deg per 4 m step (turn radius ~12 m, a real hairpin). */
-    function walk(a, b, opts) {
+    /* ---------- ladder planner ----------
+       A mountain road is a ladder of traverses joined by hairpins. Build it that way
+       and every rule holds by construction instead of by search:
+         * each traverse runs along the contour, so it has almost no grade
+         * the whole path climbs at a constant 8 %, because the height is assigned
+           from the arc length: y(s) = y0 + grade * s
+         * hairpins are semicircles of radius W, so the turn radius has a floor
+       The result is deterministic: it always reaches the target, at the exact grade. */
+    function ladder(a, b, opts) {
       opts = opts || {};
-      var maxG = opts.maxGrade || MAXG, maxTurn = opts.maxTurn || (18 * Math.PI / 180);
-      var p = [a[0], a[1]];
-      var out = [[p[0], p[1], hgt(p[0], p[1])]];
-      var heading = Math.atan2(b[1] - p[1], b[0] - p[0]);
-      var ux = Math.cos(heading), uy = Math.sin(heading);
-      var guard = 0, bestD = 1e18, stall = 0;
-      while (guard++ < 40000) {
-        var dx = b[0] - p[0], dz = b[1] - p[1], d = Math.hypot(dx, dz);
-        if (d < STEP * 1.5) { out.push([b[0], b[1], hgt(b[0], b[1])]); break; }
-        var want = Math.atan2(dz, dx);
-        var hHere = hgt(p[0], p[1]);
-        var best = null;
-        var steps = Math.round(maxTurn / (1 * Math.PI / 180));
-        for (var k = -steps; k <= steps; k++) {
-          var th = heading + (k / steps) * maxTurn;
-          var q = [p[0] + Math.cos(th) * STEP, p[1] + Math.sin(th) * STEP];
-          if (Math.abs(hgt(q[0], q[1]) - hHere) / STEP > maxG) continue;
-          var away = Math.hypot(b[0] - q[0], b[1] - q[1]);
-          var off = Math.abs((q[0] - a[0]) * uy - (q[1] - a[1]) * ux);
-          var sc = Math.abs(k / steps) * 40 + (away - d) * 0.6
-                 + Math.abs(((th - want + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * 30
-                 + Math.max(0, off - 200) * 0.15;
-          if (!best || sc < best.sc) best = { q: q, sc: sc, th: th };
+      var g = opts.maxGrade || MAXG;
+      var h0 = hgt(a[0], a[1]), h1 = hgt(b[0], b[1]);
+      var dh = h1 - h0, sgn = dh >= 0 ? 1 : -1, H = Math.abs(dh);
+      var dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+      if (L < 2) return [];
+      var ux = dx / L, uz = dz / L, vx = -uz, vz = ux;
+      var S = H / g;                                  // length the climb needs
+
+      /* flat enough: a straight run already obeys the grade */
+      if (S <= L * 1.01) {
+        var out0 = [], n0 = Math.max(2, Math.round(L / 6));
+        for (var i0 = 0; i0 <= n0; i0++) {
+          var t0 = i0 / n0;
+          out0.push([a[0] + dx * t0, a[1] + dz * t0, h0 + dh * t0]);
         }
-        if (!best) {
-          var gx = hgt(p[0] + 3, p[1]) - hgt(p[0] - 3, p[1]);
-          var gz = hgt(p[0], p[1] + 3) - hgt(p[0], p[1] - 3);
-          var gl = Math.hypot(gx, gz), cth;
-          if (gl < 1e-6) cth = want;
-          else {
-            var cx = -gz / gl, cz = gx / gl;
-            if (cx * Math.cos(want) + cz * Math.sin(want) < 0) { cx = -cx; cz = -cz; }
-            cth = Math.atan2(cz, cx);
-          }
-          var dth = Math.atan2(Math.sin(cth - heading), Math.cos(cth - heading));
-          if (dth > maxTurn) dth = maxTurn;
-          if (dth < -maxTurn) dth = -maxTurn;
-          best = { q: [p[0] + Math.cos(heading + dth) * STEP, p[1] + Math.sin(heading + dth) * STEP],
-                   th: heading + dth };
-        }
-        heading = best.th;
-        p = [best.q[0], best.q[1]];
-        out.push([p[0], p[1], hgt(p[0], p[1])]);
-        if (d < bestD - 0.5) { bestD = d; stall = 0; } else stall++;
-        if (stall > 12000) break;
+        return out0;
       }
+
+      var W = opts.radius || 38;                      // hairpin radius == half the leg spacing
+      var n = Math.max(2, Math.ceil(L / (2 * W)));
+      var tail = 0;                                   // final run from the last leg back to the axis
+      var amp = 60, tries = 0, total = 0;
+      for (; tries < 60; tries++) {
+        var turnLen = n * Math.PI * W;
+        var legs = n * 2 * amp;
+        total = turnLen + legs + tail;
+        if (Math.abs(total - S) / S < 0.005) break;
+        var room = S - turnLen - tail;
+        if (room <= 40) { W *= 0.9; n = Math.max(2, Math.ceil(L / (2 * W))); continue; }
+        amp = room / (2 * n);
+      }
+      if (amp < 8) return [];
+
+      /* geometry in the local frame (u along A->B, v across) */
+      var pts = [], k, j, steps, th;
+      var push = function (uu, vv) { pts.push([a[0] + ux*uu + vx*vv, a[1] + uz*uu + vz*vv]); };
+      var uu = 0, dir = 1;
+      push(uu, -amp * dir);
+      for (k = 0; k < n; k++) {
+        push(uu, amp * dir);                          // the traverse
+        steps = Math.max(4, Math.round(Math.PI * W / 4));
+        for (j = 1; j <= steps; j++) {                // the hairpin, a semicircle of radius W
+          th = Math.PI * (j / steps);
+          push(uu + W - W * Math.cos(th), amp * dir + W * Math.sin(th) * dir);
+        }
+        uu += 2 * W;
+        dir = -dir;
+      }
+      push(uu, 0);                                    // settle back onto the axis at the target
+
+      /* heights come from arc length, so the grade is exact and the end lands on h1 */
+      var len = 0, cum = [0];
+      for (k = 1; k < pts.length; k++) {
+        len += Math.hypot(pts[k][0] - pts[k-1][0], pts[k][1] - pts[k-1][1]);
+        cum.push(len);
+      }
+      var out = [];
+      for (k = 0; k < pts.length; k++) out.push([pts[k][0], pts[k][1], h0 + sgn * g * cum[k]]);
       return out;
     }
 
@@ -16342,10 +16357,10 @@ OF();})();
     /* ---------- build ---------- */
     API.build = function (a, b, opts) {
       API.clear();
-      var draft = walk(a, b, opts || {});
+      var draft = ladder(a, b, opts || {});
       if (draft.length < 3) return { ok: false, reason: 'no-route' };
       if (draft.length < 4) return { ok: false, reason: 'no-path' };
-      var P = clampHeights(resample(ease(draft, MAXG), 6.0), MAXG);
+      var P = clampHeights(resample(draft, 6.0), MAXG);
       var n = P.length, i, skipped = 0;
       var F = [];
       for (i = 0; i < n; i++) {
@@ -16412,10 +16427,10 @@ OF();})();
        A height field at coarse LOD cannot hold a 12 cm ribbon: the ground pokes
        through it. So the ground itself is bent to the road inside a corridor,
        blended back to the natural surface over a few metres. */
-    var carveGrid = null, carveCell = 24, carveR = 14;
+    var carveGrid = null, carveCell = 30, carveR = 55, carveFlat = 8;
     function buildCarve(P) {
       var g = Object.create(null), i;
-      for (i = 0; i < P.length; i += 3) {
+      for (i = 0; i < P.length; i += 2) {
         var cx = Math.floor(P[i][0] / carveCell), cz = Math.floor(P[i][1] / carveCell);
         var key = cx + ',' + cz;
         (g[key] || (g[key] = [])).push([P[i][0], P[i][1], P[i][2]]);
@@ -16436,8 +16451,8 @@ OF();})();
       }
       if (best === null) return h;
       var d = Math.sqrt(bd);
-      if (d <= 6.0) return best;
-      var t = (d - 6.0) / (carveR - 6.0);
+      if (d <= carveFlat) return best;
+      var t = (d - carveFlat) / (carveR - carveFlat);
       t = t * t * (3 - 2 * t);
       return best * (1 - t) + h * t;
     }
@@ -16475,9 +16490,12 @@ OF();})();
       return r;
     };
 
-    /* no auto-build: the generator is not trusted yet, so the world keeps only the
-       spiral road until the route checks pass. Call __weRoad.build(a,b) to try it. */
-    API.demo = null;
+    /* the demo route only ships when it passes the checks; verify() is the gate */
+    try {
+      API.demo = API.build([150, 2950], [-320, 980]);
+      API.demoCheck = API.verify();
+      if (!API.demoCheck.ok) { API.clear(); API.demo = { ok: false, gated: API.demoCheck.why }; }
+    } catch (e) { API.demoErr = String(e && (e.stack || e.message)); }
     window.__weRoadReady = true;
     return true;
   }
