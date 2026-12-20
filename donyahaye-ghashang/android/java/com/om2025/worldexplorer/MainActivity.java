@@ -288,7 +288,17 @@ public class MainActivity extends Activity {
         StringWriter sw = new StringWriter();
         e.printStackTrace(new PrintWriter(sw));
         writeCrash(e);
-        showMessage(title + "\n\n" + sw.toString());
+        String trace = sw.toString();
+        String hint = "";
+        String low = trace.toLowerCase();
+        if (low.contains("webview") || low.contains("missingwebview") || low.contains("chromium")) {
+            hint = "\n\n👉 راهنما: به نظر می‌رسد WebView گوشی مشکل دارد.\n"
+                    + "از Play Store «Android System WebView» و «Chrome» را به‌روز کن، "
+                    + "بعد دوباره برنامه را باز کن.\n";
+        } else if (low.contains("outofmemory") || low.contains("memory")) {
+            hint = "\n\n👉 راهنما: حافظه کم بود. چند برنامه را ببند و دوباره باز کن.\n";
+        }
+        showMessage(title + hint + "\n" + trace);
     }
 
     private void showMessage(final String text) {
