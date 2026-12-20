@@ -16280,20 +16280,116 @@ OF();})();
     return { group: g, rack: rack, pos: [x, y, z], cool: 3 };
   }
 
+  /* Bf-109 fighter and twin-engine bomber, ported from v55 so the aircraft
+     carry real shapes instead of a box with a cone. The model is built nose
+     toward +Z, which is the axis Object3D.lookAt aims at the target, so the
+     nose already leads the flight path. */
+  function planeGlass() {
+    var m = new T3.MeshStandardMaterial({ color: 0x9fd8ee, roughness: 0.08, metalness: 0.5,
+      transparent: true, opacity: 0.6 });
+    return m;
+  }
+
+  function part(parent, geo, material, x, y, z) {
+    var m = new T3.Mesh(geo, material);
+    m.position.set(x || 0, y || 0, z || 0);
+    parent.add(m);
+    return m;
+  }
+
   function makeFighter(from, to, alt) {
-    var g = new T3.Group();
-    var body = new T3.Mesh(new T3.BoxGeometry(1.1, 1.0, 7.0), mat(0x6e7378, 0.7, 0.35));
-    g.add(body);
-    var nose = new T3.Mesh(new T3.ConeGeometry(0.55, 1.8, 8), mat(0x8a8f94, 0.6, 0.4));
-    nose.rotation.x = Math.PI / 2; nose.position.z = 4.2; g.add(nose);
-    var wing = new T3.Mesh(new T3.BoxGeometry(7.2, 0.16, 1.7), mat(0x5c6166, 0.75, 0.3));
-    wing.position.z = -0.4; g.add(wing);
-    var tail = new T3.Mesh(new T3.BoxGeometry(2.6, 0.14, 1.0), mat(0x5c6166, 0.75, 0.3));
-    tail.position.set(0, 0.55, -3.1); g.add(tail);
+    var g = new T3.Group(), p = new T3.Group();
+    g.add(p);
+    var grey = mat(0x6b7076, 0.5, 0.35), green = mat(0x47513a, 0.55, 0.25);
+    var yellow = mat(0xe4c22f, 0.6, 0.1), dark = mat(0x22262b, 0.5, 0.6);
+    var strut = mat(0x35393d, 0.6, 0.5), tyre = mat(0x1a1c1f, 0.95, 0.05);
+    var glass = planeGlass();
+
+    var cowl = part(p, new T3.CylinderGeometry(0.6, 0.7, 1.8, 12), yellow, 0, 0.05, 2.6);
+    cowl.rotation.x = Math.PI / 2;
+    var body = part(p, new T3.CylinderGeometry(0.7, 0.52, 5.6, 12), grey, 0, 0.05, -0.2);
+    body.rotation.x = Math.PI / 2;
+    var rear = part(p, new T3.ConeGeometry(0.52, 2.4, 12), grey, 0, 0.05, -3.6);
+    rear.rotation.x = -Math.PI / 2;
+    var cab = part(p, new T3.SphereGeometry(0.45, 12, 10), glass, 0, 0.6, 0.6);
+    cab.scale.set(0.7, 0.75, 1.7);
+
+    part(p, new T3.BoxGeometry(11, 0.14, 2.2), green, 0, 0, -0.3);
+    part(p, new T3.BoxGeometry(1.6, 0.12, 1.6), green, -5.4, 0.05, -0.5);
+    part(p, new T3.BoxGeometry(1.6, 0.12, 1.6), green, 5.4, 0.05, -0.5);
+    part(p, new T3.BoxGeometry(3.6, 0.14, 1.1), grey, 0, 0.25, -3.4);
+    part(p, new T3.BoxGeometry(0.15, 1.5, 1.2), grey, 0, 1.0, -3.7);
+    part(p, new T3.BoxGeometry(0.15, 1.2, 0.9), green, 0, 0.75, -3.0);
+
+    var spin = part(p, new T3.ConeGeometry(0.38, 0.8, 12), dark, 0, 0.05, 3.5);
+    spin.rotation.x = Math.PI / 2;
+    var prop = new T3.Group();
+    prop.position.set(0, 0.05, 3.6);
+    for (var b = 0; b < 3; b++) {
+      var bl = part(prop, new T3.BoxGeometry(0.13, 2.3, 0.07), dark, 0, 0, 0);
+      bl.rotation.z = b * 2 * Math.PI / 3;
+    }
+    p.add(prop);
+
+    for (var sgn = -1; sgn <= 1; sgn += 2) {
+      part(p, new T3.CylinderGeometry(0.07, 0.07, 1.0, 8), strut, 2.0 * sgn, -0.5, 0.6);
+      var wh = part(p, new T3.CylinderGeometry(0.4, 0.4, 0.26, 12), tyre, 2.0 * sgn, -0.95, 0.6);
+      wh.rotation.z = Math.PI / 2;
+    }
+    var tw = part(p, new T3.CylinderGeometry(0.22, 0.22, 0.18, 10), tyre, 0, -0.45, -3.4);
+    tw.rotation.z = Math.PI / 2;
+
+    var black = new T3.MeshBasicMaterial({ color: 0x141414 });
+    for (var c = -1; c <= 1; c += 2) {
+      part(p, new T3.BoxGeometry(0.9, 0.06, 0.22), black, c * 3.6, 0.1, -0.3);
+      part(p, new T3.BoxGeometry(0.22, 0.06, 0.9), black, c * 3.6, 0.1, -0.3);
+    }
+
+    g.userData.prop = prop;
     g.position.copy(from);
     G.scene.add(g);
     return { mesh: g, pos: from.clone(), vel: to.clone().sub(from).normalize().multiplyScalar(45),
-             alt: alt, dropped: 0, dead: false, life: 90, immune: 3.5 };
+             alt: alt, dropped: 0, bombs: 2, dead: false, life: 90, immune: 3.5 };
+  }
+
+  function makeBomber(from, to, alt) {
+    var g = new T3.Group(), p = new T3.Group();
+    g.add(p);
+    var olive = mat(0x5a5f45, 0.55, 0.25), grey = mat(0x767b70, 0.5, 0.3);
+    var dark = mat(0x24282c, 0.5, 0.55), glass = planeGlass();
+
+    part(p, new T3.BoxGeometry(1.6, 1.5, 7.2), olive, 0, 0.1, 0);
+    var nose = part(p, new T3.SphereGeometry(0.85, 14, 10), glass, 0, 0.1, 3.8);
+    nose.scale.set(0.9, 0.8, 1.4);
+    part(p, new T3.BoxGeometry(4.4, 0.14, 1.2), grey, 0, 0.35, -3.6);
+    part(p, new T3.BoxGeometry(0.14, 1.6, 1.1), grey, 0, 0.9, -3.5);
+    part(p, new T3.BoxGeometry(12.5, 0.16, 2.6), olive, 0, -0.05, 0.2);
+    part(p, new T3.BoxGeometry(1.6, 0.14, 1.2), grey, 0, 0, -6.6);
+    part(p, new T3.BoxGeometry(1.6, 0.14, 1.2), grey, 0, 0, 6.6);
+
+    var props = [];
+    for (var sgn = -1; sgn <= 1; sgn += 2) {
+      var nac = new T3.Group();
+      nac.position.set(0.6, -0.2, 3.0 * sgn);
+      nac.rotation.z = -Math.PI / 2;
+      part(nac, new T3.CylinderGeometry(0.55, 0.62, 2.8, 12), grey, 0, 0.8, 0);
+      part(nac, new T3.ConeGeometry(0.4, 0.9, 12), dark, 0, 2.4, 0);
+      var prop = new T3.Group();
+      prop.position.y = 2.55;
+      for (var b = 0; b < 4; b++) {
+        var bl = part(prop, new T3.BoxGeometry(2.4, 0.14, 0.08), dark, 0, 0, 0);
+        bl.rotation.y = b * Math.PI / 2;
+      }
+      nac.add(prop);
+      props.push(prop);
+      p.add(nac);
+    }
+
+    g.userData.props = props;
+    g.position.copy(from);
+    G.scene.add(g);
+    return { mesh: g, pos: from.clone(), vel: to.clone().sub(from).normalize().multiplyScalar(32),
+             alt: alt, dropped: 0, bombs: 3, dead: false, life: 120, immune: 3.5 };
   }
 
   function explodeAt(x, y, z, r) {
@@ -16323,7 +16419,7 @@ OF();})();
     var a = Math.random() * Math.PI * 2;
     var from = new T3.Vector3(summit[0] + Math.cos(a) * 1200, summit[1] + 210, summit[2] + Math.sin(a) * 1200);
     var to = new T3.Vector3(summit[0] + (Math.random() - 0.5) * 160, summit[1] + 170, summit[2] + (Math.random() - 0.5) * 160);
-    var f = makeFighter(from, to, to.y);
+    var f = Math.random() < 0.32 ? makeBomber(from, to, to.y) : makeFighter(from, to, to.y);
     f.bombing = !!bombing;
     f.target = to;
     fighters.push(f);
@@ -16391,11 +16487,14 @@ OF();})();
       f.pos.addScaledVector(f.vel, dt);
       f.mesh.position.copy(f.pos);
       f.mesh.lookAt(f.pos.x + f.vel.x, f.pos.y + f.vel.y, f.pos.z + f.vel.z);
+      var ud = f.mesh.userData;
+      if (ud.prop) ud.prop.rotation.z += dt * 42;
+      if (ud.props) for (var pi = 0; pi < ud.props.length; pi++) ud.props[pi].rotation.y += dt * 38;
       f.life -= dt;
       if (f.immune > 0) f.immune -= dt;
       if (f.bombing && f.target) {
         var dh = Math.hypot(f.pos.x - f.target.x, f.pos.z - f.target.z);
-        if (dh < 700 && f.dropped < cfg.bombs) {
+        if (dh < 700 && f.dropped < (f.bombs || cfg.bombs)) {
           f.dropped++;
           dropBomb(f);
         }
@@ -16485,7 +16584,7 @@ OF();})();
       e.turret.rotation.y = yaw;
       var pitch = Math.atan2(best.pos.y - (e.pos[1] + 1.4), Math.max(1, bd));
       e.turret.rotation.x = -pitch;
-      var canEngage = best.immune <= 0 && (!best.bombing || best.dropped >= cfg.bombs);
+      var canEngage = best.immune <= 0 && (!best.bombing || best.dropped >= (best.bombs || cfg.bombs));
       if (war && cfg.aa === 'on' && bd < 700 && canEngage) {
         e.burst = (e.burst || 0) - dt;
         if (e.burst <= 0) {
@@ -16574,9 +16673,21 @@ OF();})();
     },
     clear: clearAll,
     shots: function () { return shots.length; },
+    nearest: function (x, y, z) {
+      var best = null, bd = 1e9;
+      for (var i = 0; i < fighters.length; i++) {
+        var p2 = fighters[i].pos;
+        var d = Math.sqrt((p2.x - x) * (p2.x - x) + (p2.y - y) * (p2.y - y) + (p2.z - z) * (p2.z - z));
+        if (d < bd) { bd = d; best = p2; }
+      }
+      return best ? { x: best.x, y: best.y, z: best.z, d: bd } : null;
+    },
     jump: function () {
       for (var i = 0; i < fighters.length; i++) {
-        fighters[i].pos.set(summit[0] + 520, summit[1] + 150, summit[2] + 260);
+        var a = i * 2.4, r = 90 + (i % 4) * 55;
+        fighters[i].pos.set(summit[0] + 480 + Math.cos(a) * r,
+                            summit[1] + 140 + (i % 3) * 26,
+                            summit[2] + 240 + Math.sin(a) * r);
         fighters[i].immune = 0;
       }
       return fighters.length;
