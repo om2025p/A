@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v88 — کاوشگر جهان</title>
+<title>World Explorer v89 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -16375,6 +16375,88 @@ OF();})();
                [p1[0] + nx*half + nx*off1, y1, p1[1] + nz*half + nz*off1]]];
     }
 
+    /* ---------- road surface engine ----------
+       The ribbon is not paint: this indexes every segment of the road into a grid and
+       answers "what is the surface height here?". The car's own height field is then
+       wrapped with that answer, so the wheels ride the asphalt instead of the ground
+       underneath it. Only the car is wrapped — world generation is untouched, which is
+       why this costs nothing per frame. */
+    var surf = null;                                   // {cell, grid, segs, half, lift}
+    var hitOut = { onRoad: false, y: 0, d: 0, i: -1 };  // reused, never allocated
+
+    function buildSurface(P, half, lift) {
+      var cell = 12, grid = Object.create(null), i;
+      for (i = 0; i < P.length - 1; i++) {
+        var ax = P[i][0], az = P[i][1], bx = P[i + 1][0], bz = P[i + 1][1];
+        var x0 = Math.min(ax, bx) - half, x1 = Math.max(ax, bx) + half;
+        var z0 = Math.min(az, bz) - half, z1 = Math.max(az, bz) + half;
+        var cx0 = Math.floor(x0 / cell), cx1 = Math.floor(x1 / cell);
+        var cz0 = Math.floor(z0 / cell), cz1 = Math.floor(z1 / cell);
+        for (var cz = cz0; cz <= cz1; cz++) {
+          for (var cx = cx0; cx <= cx1; cx++) {
+            var key = cx + ',' + cz;
+            (grid[key] || (grid[key] = [])).push(i);
+          }
+        }
+      }
+      surf = { cell: cell, grid: grid, segs: P, half: half, lift: lift };
+      return surf;
+    }
+
+    /* returns a shared object: check .onRoad before reading .y */
+    function surfaceAt(x, z) {
+      hitOut.onRoad = false; hitOut.y = 0; hitOut.d = 0; hitOut.i = -1;
+      var S = surf;
+      if (!S) return hitOut;
+      var cx = Math.floor(x / S.cell), cz = Math.floor(z / S.cell), best = 1e9, bi = -1, by = 0;
+      for (var dx = -1; dx <= 1; dx++) {
+        for (var dz = -1; dz <= 1; dz++) {
+          var arr = S.grid[(cx + dx) + ',' + (cz + dz)];
+          if (!arr) continue;
+          for (var k = 0; k < arr.length; k++) {
+            var i = arr[k], A = S.segs[i], B = S.segs[i + 1];
+            var ex = B[0] - A[0], ez = B[1] - A[1];
+            var len2 = ex * ex + ez * ez;
+            if (len2 < 1e-6) continue;
+            var t = ((x - A[0]) * ex + (z - A[1]) * ez) / len2;
+            if (t < -0.05) t = -0.05;
+            if (t > 1.05) t = 1.05;
+            var px = A[0] + ex * t, pz = A[1] + ez * t;
+            var d = Math.hypot(x - px, z - pz);
+            if (d < best) { best = d; bi = i; by = A[2] + (B[2] - A[2]) * t; }
+          }
+        }
+      }
+      if (bi < 0 || best > S.half) return hitOut;
+      hitOut.onRoad = true;
+      hitOut.y = by + S.lift;
+      hitOut.d = best;
+      hitOut.i = bi;
+      return hitOut;
+    }
+
+    var carWrap = null;
+    function attachCarPhysics() {
+      var G2 = window.__game;
+      var car = G2 && G2.car;
+      if (!car || !car.hf || car.hf.__weRoadHf) return false;
+      var orig = car.hf.height.bind(car.hf);
+      car.hf.__weRoadOrig = orig;
+      car.hf.height = function (x, z) {
+        var hit = surfaceAt(x, z);
+        return hit.onRoad ? hit.y : orig(x, z);
+      };
+      car.hf.__weRoadHf = true;
+      carWrap = car.hf;
+      return true;
+    }
+    function detachCarPhysics() {
+      if (!carWrap || !carWrap.__weRoadHf) return;
+      try { carWrap.height = carWrap.__weRoadOrig; } catch (e) {}
+      carWrap.__weRoadHf = false;
+      carWrap = null;
+    }
+
     /* ---------- build ---------- */
     API.build = function (a, b, opts) {
       API.clear();
@@ -16391,6 +16473,9 @@ OF();})();
         }
         clampHeights(P, MAXG);
       }
+      /* a uniform lift keeps every grade identical (a difference does not care about
+         an offset) while turning the ribbon into a raised asphalt layer */
+      for (var li = 0; li < P.length; li++) P[li][2] += 0.25;
       var n = P.length, i, skipped = 0;
       var F = [];
       for (i = 0; i < n; i++) {
@@ -16441,6 +16526,8 @@ OF();})();
                        [[b0[0], e0.y + 0.55, b0[1]], [b1[0], e1.y + 0.55, b1[1]]]]);
         }
       }
+      buildSurface(P, HALF, LIFT);
+      attachCarPhysics();
       var list = [];
       var meshes = flush(list);
       API.meshes = list;
@@ -16458,7 +16545,15 @@ OF();})();
         try { if (m.geometry) m.geometry.dispose(); } catch (e) {}
         try { if (m.material) m.material.dispose(); } catch (e) {}
       }
+      detachCarPhysics();
+      surf = null;
       API.meshes = []; API.built = null;
+    };
+
+    /* what the car is standing on: {onRoad, y, d} */
+    API.surfaceAt = function (x, z) {
+      var h = surfaceAt(x, z);
+      return { onRoad: h.onRoad, y: Math.round(h.y * 100) / 100, d: Math.round(h.d * 10) / 10 };
     };
 
     /* self check: the numbers the road has to hit before it is allowed to ship */
@@ -16628,8 +16723,10 @@ OF();})();
           var r = API.build(A, B);
           var v = API.verify();
           var radiusTxt = v.minRadius >= 9999 ? 'مستقیم' : (v.minRadius + ' m');
+          var phys = window.__game && window.__game.car && window.__game.car.hf && window.__game.car.hf.__weRoadHf;
           info.textContent = r && r.ok
-            ? (Math.round(r.len / 1000) + ' km · شیب ' + v.maxGradePct + '% · شعاع ' + radiusTxt)
+            ? (Math.round(r.len / 1000) + ' km · شیب ' + v.maxGradePct + '% · شعاع ' + radiusTxt +
+               ' · فیزیک: ' + (phys ? 'متصل' : 'قطع'))
             : 'ساخته نشد';
           bb.textContent = '🛣 ساخت جاده';
           redraw();
