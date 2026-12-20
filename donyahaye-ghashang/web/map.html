@@ -29,6 +29,8 @@
   <button id="mPan" class="on">✋ جابه‌جایی</button>
   <button id="mPin">📍 پین</button>
   <button id="mRoad">🛣️ جاده</button>
+  <button id="mTunnel">🚇 تونل/شیب</button>
+  <button id="mGap">🕳️ شکاف</button>
   <button id="undo">↶ واپس</button>
   <button id="clear">🗑 پاک</button>
   <button id="zin">+</button>
@@ -61,7 +63,7 @@ var cv = document.getElementById('c'), ctx = cv.getContext('2d');
 var W = 0, Hpx = 0, dpr = Math.min(2, window.devicePixelRatio || 1);
 var wide = GRIDS[GRIDS.length - 1];
 var view = { minx: wide.minx, minz: wide.minz, span: wide.span };
-var pins = [], roads = [], cur = null, mode = 'pan';
+var pins = [], roads = [], cur = null, curType = 'road', mode = 'pan', gap = null;
 
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function pickGrid(span) {
@@ -153,22 +155,40 @@ function draw() {
     ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke();
     ctx.fillText(String(Math.round(gz / 1000)), 3, yy - 4);
   }
-  ctx.lineWidth = 3; ctx.strokeStyle = '#2b6df6'; ctx.lineJoin = 'round';
+  ctx.lineJoin = 'round';
   for (var r = 0; r < roads.length; r++) {
-    var pts = roads[r]; if (pts.length < 2) continue;
+    var rd = roads[r], pts = rd.pts;
+    if (!pts || pts.length < 2) continue;
+    ctx.setLineDash(rd.type === 'tunnel' ? [7, 5] : []);
+    ctx.lineWidth = rd.type === 'tunnel' ? 4 : 3;
+    ctx.strokeStyle = rd.type === 'tunnel' ? '#ff3b30' : '#2b6df6';
     ctx.beginPath(); ctx.moveTo(sx(pts[0].x), sy(pts[0].z));
     for (var p = 1; p < pts.length; p++) ctx.lineTo(sx(pts[p].x), sy(pts[p].z));
     ctx.stroke();
   }
+  ctx.setLineDash([]);
   if (cur && cur.length) {
-    ctx.strokeStyle = '#ff8a00'; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.strokeStyle = curType === 'tunnel' ? '#ff8a00' : '#ffd21a';
+    if (curType === 'tunnel') ctx.setLineDash([7, 5]);
+    ctx.lineWidth = 3; ctx.beginPath();
     ctx.moveTo(sx(cur[0].x), sy(cur[0].z));
     for (var q = 1; q < cur.length; q++) ctx.lineTo(sx(cur[q].x), sy(cur[q].z));
     ctx.stroke();
+    ctx.setLineDash([]);
     for (var v = 0; v < cur.length; v++) {
-      ctx.beginPath(); ctx.arc(sx(cur[v].x), sy(cur[v].z), 3.5, 0, 6.283);
-      ctx.fillStyle = '#ff8a00'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sx(cur[v].x), sy(cur[v].z), 3, 0, 6.283);
+      ctx.fillStyle = curType === 'tunnel' ? '#ff8a00' : '#ffd21a'; ctx.fill();
     }
+  }
+  if (gap) {
+    var gx2 = sx(gap.x), gy2 = sy(gap.z);
+    ctx.beginPath();
+    ctx.moveTo(gx2, gy2 - 9); ctx.lineTo(gx2 + 9, gy2); ctx.lineTo(gx2, gy2 + 9); ctx.lineTo(gx2 - 9, gy2);
+    ctx.closePath();
+    ctx.fillStyle = '#00e0c6'; ctx.fill();
+    ctx.strokeStyle = '#062b28'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#062b28'; ctx.font = 'bold 10px system-ui';
+    ctx.fillText('شکاف', gx2 + 12, gy2 + 4);
   }
   for (var k2 = 0; k2 < pins.length; k2++) {
     var pp = pins[k2];
@@ -179,27 +199,37 @@ function draw() {
     ctx.fillText(String(k2 + 1), sx(pp.x) + 9, sy(pp.z) - 6);
   }
 }
+function finalizeCur() {
+  if (cur && cur.length > 1) roads.push({ type: curType, pts: cur });
+  cur = null;
+}
 function setMode(m) {
+  if ((mode === 'road' || mode === 'tunnel') && m !== mode) finalizeCur();
   mode = m;
   document.getElementById('mPan').className = m === 'pan' ? 'on' : '';
   document.getElementById('mPin').className = m === 'pin' ? 'on' : '';
   document.getElementById('mRoad').className = m === 'road' ? 'on' : '';
+  document.getElementById('mTunnel').className = m === 'tunnel' ? 'on' : '';
+  document.getElementById('mGap').className = m === 'gap' ? 'on' : '';
   document.getElementById('info').textContent =
     m === 'pan' ? 'برای جابه‌جایی نقشه بکش' :
     m === 'pin' ? 'روی نقطهٔ مهم بزن تا پین بگذاری' :
-    'با هر لمس یک نقطه از جاده اضافه می‌شود (نقطه‌ها به هم وصل می‌شوند)';
+    m === 'gap' ? 'روی وسط شکاف بزن' :
+    m === 'road' ? 'جاده (آبی): با هر لمس یک نقطه — پیچ و خم مسیر' :
+    'تونل/شیب (قرمز): جاهایی که جاده از زیر زمین رد می‌شود یا شیب تند دارد';
 }
 document.getElementById('mPan').onclick = function () { setMode('pan'); };
 document.getElementById('mPin').onclick = function () { setMode('pin'); };
 document.getElementById('mRoad').onclick = function () { setMode('road'); };
+document.getElementById('mTunnel').onclick = function () { setMode('tunnel'); };
+document.getElementById('mGap').onclick = function () { setMode('gap'); };
 document.getElementById('undo').onclick = function () {
-  if (mode === 'road' && cur && cur.length) { cur.pop(); draw(); return; }
-  if (cur && cur.length > 1) { roads.push(cur); cur = null; draw(); return; }
+  if ((mode === 'road' || mode === 'tunnel') && cur && cur.length) { cur.pop(); draw(); return; }
+  if (roads.length) { roads.pop(); draw(); return; }
   if (pins.length) { pins.pop(); draw(); }
 };
 document.getElementById('clear').onclick = function () {
-  if (cur && cur.length > 1) roads.push(cur);
-  cur = null; pins = []; roads = []; draw();
+  cur = null; pins = []; roads = []; gap = null; draw();
   document.getElementById('info').textContent = 'پاک شد';
 };
 function zoomAt(px, py, f) {
@@ -245,12 +275,17 @@ cv.addEventListener('pointerup', function (ev) {
     document.getElementById('info').textContent =
       'پین ' + pins.length + ':  X ' + Math.round(wxp) + '   Z ' + Math.round(wzp) +
       '   ·   ارتفاع ' + alt + ' متر';
-  } else if (mode === 'road') {
+  } else if (mode === 'gap') {
+    gap = { x: wxp, z: wzp };
+    document.getElementById('info').textContent =
+      'شکاف ثبت شد:  X ' + Math.round(wxp) + '   Z ' + Math.round(wzp) + '   ·   ارتفاع ' + alt + ' متر';
+  } else if (mode === 'road' || mode === 'tunnel') {
+    if (curType !== mode) { cur = null; curType = mode; }
     if (!cur) cur = [];
     cur.push({ x: wxp, z: wzp });
     document.getElementById('info').textContent =
-      'جاده: ' + cur.length + ' نقطه  ·  X ' + Math.round(wxp) + '  Z ' + Math.round(wzp) +
-      '  ·  ارتفاع ' + alt + ' متر';
+      (mode === 'tunnel' ? 'تونل/شیب: ' : 'جاده: ') + cur.length + ' نقطه  ·  X ' +
+      Math.round(wxp) + '  Z ' + Math.round(wzp) + '  ·  ارتفاع ' + alt + ' متر';
   }
   draw();
 });
@@ -259,14 +294,17 @@ cv.addEventListener('wheel', function (ev) {
   zoomAt(ev.clientX, ev.clientY, ev.deltaY > 0 ? 1.18 : 0.85);
 }, { passive: false });
 document.getElementById('exp').onclick = function () {
-  if (cur && cur.length > 1) { roads.push(cur); cur = null; }
+  finalizeCur();
   var data = {
     map: { span: Math.round(wide.span) },
+    gap: gap ? { x: Math.round(gap.x), z: Math.round(gap.z), alt: hAt(gap.x, gap.z) } : null,
     pins: pins.map(function (p) {
       return { x: Math.round(p.x), z: Math.round(p.z), alt: hAt(p.x, p.z) };
     }),
     roads: roads.map(function (r) {
-      return r.map(function (p) { return { x: Math.round(p.x), z: Math.round(p.z) }; });
+      return { type: r.type, pts: r.pts.map(function (p) {
+        return { x: Math.round(p.x), z: Math.round(p.z) };
+      }) };
     })
   };
   document.getElementById('txt').value = JSON.stringify(data);
