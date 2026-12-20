@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v90 — کاوشگر جهان</title>
+<title>World Explorer v91 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -598,6 +598,23 @@ body.maped #mapEd3DHud{display:none}
       </section>
 
       <section class="pane" id="paneWorld" data-pane="world">
+        <div class="row"><label for="warMode">حالت جنگ</label>
+          <select id="warMode">
+            <option value="quiet">جهان خلوت (بدون جنگ)</option>
+            <option value="guard">پاسداری (پدافند بیدار)</option>
+            <option value="war">حالت جنگی</option>
+          </select></div>
+        <div class="row"><label for="warInterval">فاصلهٔ جنگنده‌ها <b id="warIntervalVal">۴۵</b> ثانیه</label>
+          <input id="warInterval" type="range" min="15" max="150" step="5" value="45" /></div>
+        <div class="row"><label for="warBombs">بمب در هر حمله <b id="warBombsVal">۳</b></label>
+          <input id="warBombs" type="range" min="0" max="6" step="1" value="3" /></div>
+        <div class="row"><label for="warDestruction">تخریب زمین (گودال)</label>
+          <select id="warDestruction"><option value="on">روشن</option><option value="off">خاموش</option></select></div>
+        <div class="row"><label for="warAA">پدافند هوایی</label>
+          <select id="warAA"><option value="on">روشن</option><option value="off">خاموش</option></select></div>
+        <div class="row"><label for="warLauncher">ماشین پرتاب موشک</label>
+          <select id="warLauncher"><option value="on">روشن</option><option value="off">خاموش</option></select></div>
+        <div class="row"><label>وضعیت جنگ</label><span id="warInfo">—</span></div>
         <div class="row"><label for="worldName">نام دنیا</label>
           <input id="worldName" type="text" placeholder="مثلاً: کوهستان من" /></div>
         <div class="btns mini"><button id="btnSaveWorld" type="button">💾 ذخیرهٔ دنیا</button></div>
@@ -16105,6 +16122,361 @@ OF();})();
     info.textContent = 'X ' + Math.round(wx) + '   Z ' + Math.round(wz) +
       '   ·   ارتفاع ' + Math.round(h) + ' متر   ·   ' + Math.round(dist) + ' متر از قله';
   });
+})();
+</script>
+
+
+<script>
+/* ==== v91: war zone ====
+   Anti-aircraft emplacements on the ridge, one mobile missile launcher on a
+   viewpoint near the plaza, and slow fighters that make bombing runs. Every part
+   is optional: «جهان خلوت» turns the whole thing off, «پاسداری» keeps the guns
+   awake without a war, «حالت جنگی» lets fighters bomb and the guns answer. */
+(function () {
+  'use strict';
+
+  var LS = 'we.war';
+  var cfg = { mode: 'quiet', interval: 45, bombs: 3, destruction: 'on', aa: 'on', launcher: 'on' };
+  try {
+    var raw = localStorage.getItem(LS);
+    if (raw) { var o = JSON.parse(raw); for (var k in o) if (Object.prototype.hasOwnProperty.call(cfg, k)) cfg[k] = o[k]; }
+  } catch (e) {}
+  function save() { try { localStorage.setItem(LS, JSON.stringify(cfg)); } catch (e) {} }
+
+  var G = null, T3 = null;
+  var aa = [], launcher = null, fighters = [], bombs = [];
+  var built = false, spawnT = 10, last = 0, raf = 0, summit = null, kills = 0, runs = 0, craters = 0;
+  var lastMode = null, lastAA = null, lastL = null;
+
+  function hAt(x, z) { try { return G.hf.height(x, z); } catch (e) { return 0; } }
+  function mat(color, rough, metal) {
+    return new T3.MeshStandardMaterial({ color: color, roughness: rough === undefined ? 0.8 : rough, metalness: metal || 0.1 });
+  }
+
+  /* the highest point of the massif, found once by a coarse sweep */
+  function findSummit() {
+    var best = [0, -1e9, 0], i, j;
+    for (i = -3000; i <= 3000; i += 200) {
+      for (j = -3000; j <= 3000; j += 200) {
+        var h = hAt(i, j);
+        if (h > best[1]) best = [i, h, j];
+      }
+    }
+    return best;
+  }
+
+  function flatSpot(cx, cz, r, n) {
+    var best = null, bestS = 1e9;
+    for (var i = 0; i < n; i++) {
+      var a = i / n * Math.PI * 2, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      var y = hAt(x, z);
+      var slope = Math.abs(hAt(x + 4, z) - y) + Math.abs(hAt(x, z + 4) - y);
+      if (slope < bestS) { bestS = slope; best = [x, y, z]; }
+    }
+    return best;
+  }
+
+  function makeAA(x, y, z) {
+    var g = new T3.Group();
+    var base = new T3.Mesh(new T3.CylinderGeometry(2.1, 2.6, 0.9, 12), mat(0x4a4f57, 0.9, 0.1));
+    base.position.y = 0.45; g.add(base);
+    var turret = new T3.Group();
+    turret.position.y = 1.2;
+    var body = new T3.Mesh(new T3.BoxGeometry(2.2, 1.1, 2.6), mat(0x5c6b46, 0.85, 0.15));
+    turret.add(body);
+    for (var b = -1; b <= 1; b += 2) {
+      var barrel = new T3.Mesh(new T3.CylinderGeometry(0.16, 0.16, 3.4, 8), mat(0x2f3439, 0.5, 0.7));
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(b * 0.45, 0.35, 1.7);
+      turret.add(barrel);
+    }
+    g.add(turret);
+    g.position.set(x, y, z);
+    G.scene.add(g);
+    return { group: g, turret: turret, pos: [x, y, z], cool: 0 };
+  }
+
+  function makeLauncher(x, y, z) {
+    var g = new T3.Group();
+    var body = new T3.Mesh(new T3.BoxGeometry(3.0, 1.4, 6.4), mat(0x4a5a33, 0.85, 0.2));
+    body.position.y = 1.15; g.add(body);
+    var cab = new T3.Mesh(new T3.BoxGeometry(2.8, 1.5, 2.2), mat(0x3f4c2c, 0.85, 0.2));
+    cab.position.set(0, 1.6, 2.1); g.add(cab);
+    for (var w = -1; w <= 1; w += 2) {
+      for (var l = -1; l <= 1; l += 2) {
+        var wheel = new T3.Mesh(new T3.CylinderGeometry(0.62, 0.62, 0.42, 12), mat(0x1b1e22, 0.9, 0.05));
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(w * 1.5, 0.62, l * 2.1);
+        g.add(wheel);
+      }
+    }
+    var rack = new T3.Group();
+    rack.position.set(0, 2.2, -0.8);
+    rack.rotation.x = -0.42;
+    for (var r = 0; r < 4; r++) {
+      var tube = new T3.Mesh(new T3.CylinderGeometry(0.28, 0.28, 3.0, 10), mat(0x6b6f75, 0.6, 0.5));
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set((r % 2 ? 0.42 : -0.42), (r < 2 ? 0.36 : -0.36), 0);
+      rack.add(tube);
+    }
+    g.add(rack);
+    g.position.set(x, y, z);
+    G.scene.add(g);
+    return { group: g, rack: rack, pos: [x, y, z], cool: 3 };
+  }
+
+  function makeFighter(from, to, alt) {
+    var g = new T3.Group();
+    var body = new T3.Mesh(new T3.BoxGeometry(1.1, 1.0, 7.0), mat(0x6e7378, 0.7, 0.35));
+    g.add(body);
+    var nose = new T3.Mesh(new T3.ConeGeometry(0.55, 1.8, 8), mat(0x8a8f94, 0.6, 0.4));
+    nose.rotation.x = Math.PI / 2; nose.position.z = 4.2; g.add(nose);
+    var wing = new T3.Mesh(new T3.BoxGeometry(7.2, 0.16, 1.7), mat(0x5c6166, 0.75, 0.3));
+    wing.position.z = -0.4; g.add(wing);
+    var tail = new T3.Mesh(new T3.BoxGeometry(2.6, 0.14, 1.0), mat(0x5c6166, 0.75, 0.3));
+    tail.position.set(0, 0.55, -3.1); g.add(tail);
+    g.position.copy(from);
+    G.scene.add(g);
+    return { mesh: g, pos: from.clone(), vel: to.clone().sub(from).normalize().multiplyScalar(45),
+             alt: alt, dropped: 0, dead: false, life: 90, immune: 3.5 };
+  }
+
+  function explodeAt(x, y, z, r) {
+    try { if (window.__weDefense && window.__weDefense.blastAt) window.__weDefense.blastAt(x, y, z, r); } catch (e) {}
+    try {
+      if (cfg.destruction === 'on' && y - hAt(x, z) < 6) {
+        if (window.__weCarveCrater) { window.__weCarveCrater(x, z, 1.1 + Math.random() * 0.5); craters++; }
+        else if (window.__sam && window.__sam.craterAt) window.__sam.craterAt(x, y, z, 2.4 + Math.random() * 1.2);
+      }
+    } catch (e) {}
+    var p = G.player && G.player.camera ? G.player.camera.position : null;
+    if (p) {
+      var d = Math.hypot(p.x - x, p.y - y, p.z - z);
+      if (d < 14) { try { G.hurtPlayer(18); } catch (e) {} }
+    }
+  }
+
+  function dropBomb(f) {
+    var b = new T3.Mesh(new T3.SphereGeometry(0.42, 8, 6), mat(0x2a2d31, 0.9, 0.2));
+    b.position.copy(f.pos);
+    G.scene.add(b);
+    bombs.push({ mesh: b, pos: b.position.clone(), vy: -2, life: 12 });
+  }
+
+  function spawnFighter(bombing) {
+    if (!summit) return null;
+    var a = Math.random() * Math.PI * 2;
+    var from = new T3.Vector3(summit[0] + Math.cos(a) * 1200, summit[1] + 210, summit[2] + Math.sin(a) * 1200);
+    var to = new T3.Vector3(summit[0] + (Math.random() - 0.5) * 160, summit[1] + 170, summit[2] + (Math.random() - 0.5) * 160);
+    var f = makeFighter(from, to, to.y);
+    f.bombing = !!bombing;
+    f.target = to;
+    fighters.push(f);
+    runs++;
+    return f;
+  }
+
+  function clearAll() {
+    for (var i = 0; i < fighters.length; i++) { try { G.scene.remove(fighters[i].mesh); } catch (e) {} }
+    for (var j = 0; j < bombs.length; j++) { try { G.scene.remove(bombs[j].mesh); } catch (e) {} }
+    fighters.length = 0; bombs.length = 0;
+  }
+
+  function applyVisibility() {
+    var on = cfg.mode !== 'quiet';
+    var aaOn = on && cfg.aa === 'on';
+    var lOn = on && cfg.launcher === 'on';
+    for (var i = 0; i < aa.length; i++) aa[i].group.visible = aaOn;
+    if (launcher) launcher.group.visible = lOn;
+  }
+
+  function build() {
+    if (built || !G || !T3) return false;
+    built = true;
+    summit = findSummit();
+    var bearings = [0.3, 2.4, 4.5];
+    for (var i = 0; i < bearings.length; i++) {
+      var sp = flatSpot(summit[0] + Math.cos(bearings[i]) * 190, summit[2] + Math.sin(bearings[i]) * 190, 26, 10);
+      if (sp) aa.push(makeAA(sp[0], sp[1], sp[2]));
+    }
+    var lp = flatSpot(summit[0] + 95, summit[2] + 95, 20, 10);
+    if (lp) launcher = makeLauncher(lp[0], lp[1], lp[2]);
+    applyVisibility();
+    return true;
+  }
+
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    if (!G || !G.running) { last = now; return; }
+    if (!built) { build(); last = now; return; }
+    var dt = Math.min(0.06, (now - last) / 1000);
+    last = now;
+    if (dt <= 0) return;
+
+    /* settings can change from the menu or from code: keep the emplacements in sync */
+    if (lastMode !== cfg.mode || lastAA !== cfg.aa || lastL !== cfg.launcher) {
+      lastMode = cfg.mode; lastAA = cfg.aa; lastL = cfg.launcher;
+      applyVisibility();
+    }
+    var war = cfg.mode === 'war', guard = cfg.mode === 'guard';
+    if (war || guard) {
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        spawnT = war ? Math.max(8, cfg.interval) : Math.max(20, cfg.interval * 2);
+        spawnFighter(war);
+      }
+    }
+
+    /* fighters */
+    for (var i = fighters.length - 1; i >= 0; i--) {
+      var f = fighters[i];
+      f.pos.addScaledVector(f.vel, dt);
+      f.mesh.position.copy(f.pos);
+      f.mesh.lookAt(f.pos.x + f.vel.x, f.pos.y + f.vel.y, f.pos.z + f.vel.z);
+      f.life -= dt;
+      if (f.immune > 0) f.immune -= dt;
+      if (f.bombing && f.target) {
+        var dh = Math.hypot(f.pos.x - f.target.x, f.pos.z - f.target.z);
+        if (dh < 700 && f.dropped < cfg.bombs) {
+          f.dropped++;
+          dropBomb(f);
+        }
+      }
+      if (f.life <= 0 || f.dead || Math.hypot(f.pos.x - summit[0], f.pos.z - summit[2]) > 3000) {
+        try { G.scene.remove(f.mesh); } catch (e) {}
+        fighters.splice(i, 1);
+      }
+    }
+
+    /* bombs */
+    for (var b = bombs.length - 1; b >= 0; b--) {
+      var bb = bombs[b];
+      bb.vy -= 9.81 * dt;
+      bb.pos.y += bb.vy * dt;
+      bb.pos.x += (bb.vx || 0) * dt;
+      bb.pos.z += (bb.vz || 0) * dt;
+      bb.mesh.position.copy(bb.pos);
+      var ground = hAt(bb.pos.x, bb.pos.z);
+      bb.life -= dt;
+      if (bb.pos.y <= ground + 0.4 || bb.life <= 0) {
+        explodeAt(bb.pos.x, ground, bb.pos.z, 4);
+        try { G.scene.remove(bb.mesh); } catch (e) {}
+        bombs.splice(b, 1);
+      }
+    }
+
+    /* anti-aircraft: track, and in war mode shoot */
+    for (var a = 0; a < aa.length; a++) {
+      var e = aa[a];
+      if (!e.group.visible) continue;
+      var best = null, bd = 1e9;
+      for (var q = 0; q < fighters.length; q++) {
+        var ff = fighters[q];
+        var d2 = Math.hypot(ff.pos.x - e.pos[0], ff.pos.z - e.pos[2]);
+        if (d2 < bd) { bd = d2; best = ff; }
+      }
+      if (!best) continue;
+      var yaw = Math.atan2(best.pos.x - e.pos[0], best.pos.z - e.pos[2]);
+      e.turret.rotation.y = yaw;
+      var pitch = Math.atan2(best.pos.y - (e.pos[1] + 1.4), Math.max(1, bd));
+      e.turret.rotation.x = -pitch;
+      var canEngage = best.immune <= 0 && (!best.bombing || best.dropped >= cfg.bombs);
+      if (war && cfg.aa === 'on' && bd < 700 && canEngage) {
+        e.cool -= dt;
+        if (e.cool <= 0) {
+          e.cool = 0.55;
+          if (Math.random() < 0.10) {
+            best.dead = true;
+            explodeAt(best.pos.x, best.pos.y, best.pos.z, 3.2);
+            kills++;
+          }
+        }
+      }
+    }
+
+    /* launcher fires a missile at the nearest fighter */
+    if (launcher && launcher.group.visible && war && fighters.length) {
+      launcher.cool -= dt;
+      if (launcher.cool <= 0) {
+        launcher.cool = 5;
+        var tgt = null;
+        for (var ti = 0; ti < fighters.length; ti++) {
+          var fc = fighters[ti];
+          if (fc.immune > 0) continue;
+          if (fc.bombing && fc.dropped < cfg.bombs) continue;
+          if (Math.hypot(fc.pos.x - launcher.pos[0], fc.pos.z - launcher.pos[2]) < 1400) { tgt = fc; break; }
+        }
+        if (tgt) {
+          tgt.dead = true;
+          explodeAt(tgt.pos.x, tgt.pos.y, tgt.pos.z, 4.5);
+          kills++;
+        }
+      }
+    }
+    info();
+  }
+
+  var infoEl = null;
+  function info() {
+    if (!infoEl) infoEl = document.getElementById('warInfo');
+    if (!infoEl) return;
+    var label = cfg.mode === 'war' ? 'جنگی' : cfg.mode === 'guard' ? 'پاسداری' : 'خلوت';
+    infoEl.textContent = label + ' · پدافند ' + aa.length + ' · جنگنده ' + fighters.length +
+      ' · بمب ' + bombs.length + ' · سرنگون ' + kills;
+  }
+
+  /* ---- settings wiring ---- */
+  function bind(id, key, isNum) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    if (key === 'mode') el.value = cfg.mode;
+    else if (isNum) el.value = cfg[key];
+    else el.value = cfg[key];
+    el.addEventListener('change', function () {
+      cfg[key] = isNum ? parseInt(el.value, 10) || 0 : el.value;
+      save(); applyVisibility(); info();
+      var v = document.getElementById(id + 'Val');
+      if (v) v.textContent = String(cfg[key]).replace(/[0-9]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[+d]; });
+      if (window.__game && window.__game.hud) {
+        try { window.__game.hud.toast('حالت جنگ: ' + (cfg.mode === 'war' ? 'جنگی' : cfg.mode === 'guard' ? 'پاسداری' : 'خلوت'), 2); } catch (e) {}
+      }
+    });
+    var v0 = document.getElementById(id + 'Val');
+    if (v0 && isNum) v0.textContent = String(cfg[key]).replace(/[0-9]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[+d]; });
+  }
+  bind('warMode', 'mode');
+  bind('warInterval', 'interval', true);
+  bind('warBombs', 'bombs', true);
+  bind('warDestruction', 'destruction');
+  bind('warAA', 'aa');
+  bind('warLauncher', 'launcher');
+
+  window.__weWar = {
+    cfg: cfg,
+    spawn: function (bombing) { return !!spawnFighter(bombing !== false); },
+    info: function () {
+      return { mode: cfg.mode, aa: aa.length, launcher: !!launcher, fighters: fighters.length,
+               bombs: bombs.length, kills: kills, runs: runs, craters: craters, summit: summit,
+               first: fighters[0] ? {
+                 x: Math.round(fighters[0].pos.x), y: Math.round(fighters[0].pos.y), z: Math.round(fighters[0].pos.z),
+                 bombing: !!fighters[0].bombing, dropped: fighters[0].dropped, immune: Math.round((fighters[0].immune || 0) * 10) / 10,
+                 dh: fighters[0].target ? Math.round(Math.hypot(fighters[0].pos.x - fighters[0].target.x,
+                                                              fighters[0].pos.z - fighters[0].target.z)) : null
+               } : null };
+    },
+    clear: clearAll
+  };
+
+  function boot() {
+    G = window.__game; T3 = window.__weThree;
+    if (!G || !T3) { setTimeout(boot, 400); return; }
+    build();
+    last = performance.now();
+    raf = requestAnimationFrame(tick);
+    info();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();
 </script>
 
