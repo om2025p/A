@@ -119,7 +119,13 @@ public class MainActivity extends Activity {
                     Map<String, String> headers = new HashMap<String, String>();
                     headers.put("Access-Control-Allow-Origin", "*");
                     headers.put("Cache-Control", "no-cache");
-                    WebResourceResponse r = new WebResourceResponse(mime(path), "utf-8", in);
+                    String type = mime(path);
+                    // text needs a charset; images, fonts and wasm must get null or
+                    // WebView may try to decode the bytes as text and hand the page
+                    // a corrupted stream.
+                    String enc = (type.startsWith("text/") || type.contains("javascript")
+                            || type.contains("json") || type.contains("xml")) ? "utf-8" : null;
+                    WebResourceResponse r = new WebResourceResponse(type, enc, in);
                     r.setResponseHeaders(headers);
                     return r;
                 } catch (IOException e) {

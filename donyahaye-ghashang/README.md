@@ -7,14 +7,14 @@
 | **نسخهٔ وب** | `web/WorldExplorer.html` | با هر مرورگری باز می‌شود (موبایل یا دسکتاپ) |
 | **نسخهٔ اندروید** | `dist/WorldExplorer.apk` | روی گوشی نصب می‌شود، کامل آفلاین |
 
-نسخهٔ فعلی: **v80**
+نسخهٔ فعلی: **v81**
 
 ---
 
 ## 🔐 هش نصب برنامه (SHA-256)
 
 ```
-439997c41457060bf16cc0360b882898ad494e805edda78d8b33e95c5d5aa216
+811a1ba5903eaf0589a96ea3d265691ec0be1dd30e2afb698f8b9288284de4b8
 ```
 
 برای بررسی روی گوشی یا کامپیوتر:
@@ -43,7 +43,7 @@ certutil -hashfile WorldExplorer.apk SHA256
 |---|---|
 | نام برنامه | دنیاهای قشنگ |
 | بسته | `com.om2025.worldexplorer` |
-| نسخه | 1.10 (v80) — versionCode 80 |
+| نسخه | 1.11 (v81) — versionCode 81 |
 | اندروید | ۶ به بالا (minSdk 23، targetSdk 34) |
 | امضا | v1 + v2 + v3 |
 | حجم | ~۱۱ مگابایت |
@@ -204,7 +204,7 @@ donyahaye-ghashang/
 | حافظه | heap پیش‌فرض | `largeHeap="true"` |
 | مجوز | بدون INTERNET | `INTERNET` |
 | خطا | بی‌صدا بسته می‌شد | متن خطا روی صفحه + دکمهٔ ارسال/کپی |
-| بیلد | versionCode 70 | versionCode 80 |
+| بیلد | versionCode 70 | versionCode 81 |
 
 ---
 
