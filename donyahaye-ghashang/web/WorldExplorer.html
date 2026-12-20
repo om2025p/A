@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v70 — کاوشگر جهان</title>
+<title>World Explorer v71 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -15199,19 +15199,33 @@ OF();})();
         G.scene.add(f2); fire.parts.push(f2);
       }
       if (C.Light) {
-        fire.light = new C.Light(0xffa347, 1.5, 12, 2);
+        fire.light = new C.Light(0xffa347, 2.0, 10, 2);
         fire.light.position.set(x, y + 1.1, z);
         G.scene.add(fire.light); fire.parts.push(fire.light);
       }
-      // warm pool on the ground: reads as fire light without touching the scene lights
+      // The warm pool is drawn as four concentric discs so the edge fades out
+      // instead of ending in a hard ring, and it reaches about 10 m.
       var T3 = window.__weThree;
       if (T3 && T3.CircleGeometry && T3.MeshBasicMaterial && T3.Mesh) {
-        var glow = new T3.Mesh(new T3.CircleGeometry(3.4, 22),
-          new T3.MeshBasicMaterial({ color: 0xffa347, transparent: true, opacity: 0.15,
-            blending: 2, depthWrite: false }));
-        glow.rotation.x = -Math.PI / 2;
-        glow.position.set(x, y + 0.06, z);
-        G.scene.add(glow); fire.parts.push(glow);
+        var rings = [[10.0, 0.055], [7.2, 0.075], [4.4, 0.10], [2.3, 0.15]];
+        for (var ri = 0; ri < rings.length; ri++) {
+          var ring = new T3.Mesh(new T3.CircleGeometry(rings[ri][0], 30),
+            new T3.MeshBasicMaterial({ color: 0xff8a2b, transparent: true,
+              opacity: rings[ri][1], blending: 2, depthWrite: false }));
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(x, y + 0.04 + ri * 0.012, z);
+          ring.renderOrder = 2 + ri;
+          G.scene.add(ring); fire.parts.push(ring);
+        }
+        // A halo that always faces the camera: this is what you see from far away,
+        // the way a torch reads in Minecraft.
+        var halo = new T3.Mesh(new T3.CircleGeometry(1.05, 22),
+          new T3.MeshBasicMaterial({ color: 0xffb45a, transparent: true,
+            opacity: 0.5, blending: 2, depthWrite: false, depthTest: false }));
+        halo.position.set(x, y + 0.85, z);
+        halo.renderOrder = 9;
+        G.scene.add(halo); fire.parts.push(halo);
+        fire.halo = halo;
       }
     } catch (e) { return null; }
     return fire;
@@ -15304,6 +15318,11 @@ OF();})();
         f.flame.scale.set(k, 0.9 + Math.sin(f.t * 17) * 0.12, k);
       }
       if (f.light) f.light.intensity = 2.0 + Math.sin(f.t * 13) * 0.5;
+      if (f.halo) {
+        f.halo.quaternion.copy(G.camera.quaternion);
+        var hs = 0.92 + Math.sin(f.t * 9) * 0.08;
+        f.halo.scale.set(hs, hs, hs);
+      }
       if (cam) {
         var d = Math.hypot(cam.x - f.x, cam.z - f.z);
         if (d < 6.5) {
@@ -15533,6 +15552,71 @@ OF();})();
       try { return window.__game.physics.position.y < L; } catch (e) { return false; }
     },
     patched: function () { try { return !!window.__game.player.__weSwimPatched; } catch (e) { return false; } }
+  };
+})();
+</script>
+<script>
+/* ==== v71: landscape by default ====
+   A phone held upright leaves no room for the pads, so the game asks for
+   landscape as soon as the run starts (the start tap is the user gesture the
+   browser requires) and otherwise nudges the player to turn the phone. */
+(function () {
+  'use strict';
+  var asked = false;
+
+  function goLandscape() {
+    if (asked) return;
+    asked = true;
+    try {
+      var el = document.documentElement;
+      var fs = el.requestFullscreen || el.webkitRequestFullscreen;
+      var after = function () {
+        try {
+          if (screen.orientation && screen.orientation.lock) {
+            var p = screen.orientation.lock('landscape');
+            if (p && p.catch) p.catch(function () {});
+          }
+        } catch (e) {}
+      };
+      if (fs) {
+        var r = fs.call(el);
+        if (r && r.then) r.then(after).catch(function () { after(); });
+        else after();
+      } else after();
+    } catch (e) {}
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    while (t && t.id !== 'btnStart') t = t.parentNode;
+    if (t) goLandscape();
+  }, true);
+
+  var hint = null;
+  function check() {
+    var portrait = window.innerHeight > window.innerWidth * 1.02;
+    var running = false;
+    try { running = !!(window.__game && window.__game.running); } catch (e) {}
+    if (!portrait || !running) {
+      if (hint) hint.style.display = 'none';
+      return;
+    }
+    if (!hint) {
+      hint = document.createElement('div');
+      hint.id = 'weRotateHint';
+      hint.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:85;' +
+        'background:rgba(8,15,22,.92);color:#cfe3ef;border:1px solid #2b4050;border-radius:12px;' +
+        'padding:9px 16px;font:700 13px system-ui,Tahoma;pointer-events:none;white-space:nowrap';
+      hint.textContent = '↻ گوشی را افقی بگیر';
+      document.body.appendChild(hint);
+    }
+    hint.style.display = 'block';
+  }
+  setInterval(check, 900);
+
+  window.__weOrientation = {
+    request: goLandscape,
+    landscape: function () { return window.innerWidth > window.innerHeight; }
   };
 })();
 </script>
