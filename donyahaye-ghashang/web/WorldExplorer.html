@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v74 — کاوشگر جهان</title>
+<title>World Explorer v75 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -13398,9 +13398,14 @@ var __WE_WORLD_INSTALL = (function () {
         a2.position.set(0.1, -0.24, 0.05); a2.rotation.z = -0.75; grp.add(a2);
         return grp;
       }
-      var signStep = 120 / Math.max(1, _rl);
+      // only the handful of places a driver actually needs a board
+      var KEY_SIGNS = [
+        [0.985, 'summit'], [0.87, 'alt'], [0.70, 'alt'], [0.55, 'curve'],
+        [0.41, 'alt'], [0.26, 'warn'], [0.11, 'alt'], [0.025, 'foot']
+      ];
       var kinds = 0;
-      for (var ss = 0.02; ss < 0.985; ss += signStep) {
+      for (var ki = 0; ki < KEY_SIGNS.length; ki++) {
+        var ss = KEY_SIGNS[ki][0], kind = KEY_SIGNS[ki][1];
         var e = sample(ss, roadHalf(ss) + 2.4, 0);
         var outerP = worldHeight(e[0], e[2]) <= worldHeight(e[3], e[5])
           ? [e[0], e[2]] : [e[3], e[5]];
@@ -13411,14 +13416,11 @@ var __WE_WORLD_INSTALL = (function () {
         pm2.position.set(outerP[0], gy + 1.3, outerP[1]);
         scene.add(pm2);
         var board;
-        if (kinds % 4 === 3) {
-          board = chevronBoard();
-        } else {
-          var km = Math.max(1, Math.round((1 - ss) * _rl / 1000));
-          if (kinds % 4 === 0) board = textBoard('\u0642\u0644\u0647', faDigits(km) + ' \u06A9\u06CC\u0644\u0648\u0645\u062A\u0631');
-          else if (kinds % 4 === 1) board = textBoard('\u067E\u06CC\u0686 \u062E\u0637\u0631\u0646\u0627\u06A9');
-          else board = textBoard('\u062C\u0627\u062F\u0647\u0654 \u06A9\u0648\u0647\u0633\u062A\u0627\u0646\u06CC', '\u0633\u0631\u0639\u062A \u0631\u0627 \u06A9\u0645 \u06A9\u0646\u06CC\u062F');
-        }
+        if (kind === 'summit') board = textBoard('قله', 'ایستگاه تاکسی');
+        else if (kind === 'foot') board = textBoard('پای کوه', 'شروع جاده');
+        else if (kind === 'curve') board = textBoard('پیچ خطرناک');
+        else if (kind === 'warn') board = textBoard('جادهٔ کوهستانی', 'دنده را کم کنید');
+        else board = textBoard('ارتفاع', faDigits(Math.round(roadHeight(ss))) + ' متر');
         kinds++;
         board.position.set(outerP[0], gy + 2.45, outerP[1]);
         board.rotation.y = yawS;
@@ -13521,21 +13523,105 @@ var __WE_WORLD_INSTALL = (function () {
     function wrapA(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
     var VMAX = 33.3;                     // 120 km/h
 
-    var N = 3;
-    for (var i = 0; i < N; i++) {
-      var parkS = 0.994;
-      var ang = Math.PI / 2 + i * 2.1;
-      var rr = 17;
-      var pp0 = [CX + rr * Math.cos(ang), worldHeight(CX + rr * Math.cos(ang), CZ + rr * Math.sin(ang)), CZ + rr * Math.sin(ang)];
-      var built = makeTaxi(i);
-      var mesh = built.mesh;
-      mesh.position.set(pp0[0], pp0[1] + 0.1, pp0[2]);
-      mesh.rotation.order = 'YXZ';
-      mesh.rotation.y = -ang + Math.PI;
-      TAXIS.push({ mesh: mesh, wheels: built.wheels, s: parkS, parkS: parkS,
-                   state: 'wait', timer: 4 + i * 9, v: 0, spin: 0,
-                   parkY: pp0[1] + 0.1, parkYaw: -ang + Math.PI, fightUntil: 0 });
+    // ---- two roadside stands: terrace (cabs go down) and foot (cabs go up) ----
+    var BAY_MAT = new VA({ color: 0x35393f, roughness: 0.92, metalness: 0.04 });
+    var BAY_LINE = new PI({ color: 0xf2c118 });
+    var standTexCtor = window.__weSignCtor;
+    function frameAt(s) {
+      var a = roadPoint(s), b = roadPoint(Math.max(0, Math.min(1, s - 0.004)));
+      var tx = a[0] - b[0], tz = a[2] - b[2], tl = Math.hypot(tx, tz) || 1;
+      return { x: a[0], y: a[1], z: a[2], tx: tx / tl, tz: tz / tl, nx: -tz / tl, nz: tx / tl };
     }
+    function buildStand(s, side, count, up, seedBase) {
+      var f = frameAt(s);
+      var cx = f.x + f.nx * side, cz = f.z + f.nz * side;
+      var bayYaw = Math.atan2(-f.tz, f.tx);
+      var bay = new tA(new oI(24, 0.16, 15), BAY_MAT);
+      bay.position.set(cx, f.y + 0.10, cz);
+      bay.rotation.order = 'YXZ'; bay.rotation.y = bayYaw;
+      scene.add(bay);
+      for (var li = -1; li <= 1; li += 2) {
+        var stripe = new tA(new oI(24, 0.02, 0.4), BAY_LINE);
+        stripe.position.set(cx + f.nx * li * 6.2, f.y + 0.20, cz + f.nz * li * 6.2);
+        stripe.rotation.order = 'YXZ'; stripe.rotation.y = bayYaw;
+        scene.add(stripe);
+      }
+      var faceYaw = up ? headingAt(s) : headingAt(s) + Math.PI;
+      for (var k2 = 0; k2 < count; k2++) {
+        var off = (k2 - (count - 1) / 2) * 7.0;
+        var px = cx + f.tx * off + f.nx * 2.4, pz = cz + f.tz * off + f.nz * 2.4;
+        var built = makeTaxi(seedBase + k2);
+        var cy = f.y + 0.18;
+        built.mesh.position.set(px, cy, pz);
+        built.mesh.rotation.order = 'YXZ';
+        built.mesh.rotation.y = faceYaw;
+        TAXIS.push({ mesh: built.mesh, wheels: built.wheels, s: s, parkS: s,
+                     state: 'wait', timer: 6 + k2 * 11, v: 0, spin: 0,
+                     parkY: cy, parkYaw: faceYaw, fightUntil: 0, up: !!up });
+      }
+      var px2 = cx + f.nx * 7.2 - f.tx * 9, pz2 = cz + f.nz * 7.2 - f.tz * 9;
+      var post2 = new tA(new qI(0.09, 0.09, 2.4, 6),
+        new VA({ color: 0xb6bcc2, roughness: 0.55, metalness: 0.5 }));
+      post2.position.set(px2, f.y + 1.2, pz2);
+      scene.add(post2);
+      var signTex = null;
+      if (standTexCtor) {
+        var cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 128;
+        var c3 = cv.getContext('2d');
+        c3.fillStyle = '#f2c118'; c3.fillRect(0, 0, 256, 128);
+        c3.fillStyle = '#15181c'; c3.textAlign = 'center';
+        c3.font = 'bold 62px system-ui,Tahoma';
+        c3.fillText('TAXI', 128, 66);
+        c3.font = '600 28px system-ui,Tahoma';
+        c3.fillText('\u062A\u0627\u06A9\u0633\u06CC', 128, 104);
+        signTex = new standTexCtor(cv); signTex.needsUpdate = true;
+      }
+      var board = new tA(new oI(2.0, 1.0, 0.08), signTex
+        ? new PI({ map: signTex }) : new PI({ color: 0xf2c118 }));
+      board.position.set(px2, f.y + 2.55, pz2);
+      board.rotation.y = faceYaw;
+      scene.add(board);
+    }
+    buildStand(0.986, 11, 2, false, 0);
+    buildStand(0.014, 11, 2, true, 2);
+
+    // ---- the plaza stand: right where the player spawns on the summit cap ----
+    (function () {
+      var px = CX + 15, pz = CZ + 15;
+      var py = worldHeight(px, pz);
+      if (!isFinite(py)) py = PEAK;
+      var yaw0 = Math.atan2(-(CX - px), -(CZ - pz));   // face the middle of the cap
+      var bay = new tA(new oI(20, 0.16, 13), BAY_MAT);
+      bay.position.set(px, py + 0.22, pz);
+      bay.rotation.order = 'YXZ'; bay.rotation.y = yaw0 + Math.PI / 2;
+      scene.add(bay);
+      var line = new tA(new oI(20, 0.02, 0.4), BAY_LINE);
+      line.position.set(px, py + 0.32, pz - 5.2);
+      line.rotation.order = 'YXZ'; line.rotation.y = yaw0 + Math.PI / 2;
+      scene.add(line);
+      for (var j = 0; j < 2; j++) {
+        var ox = -4 + j * 8;
+        var cx2 = px + Math.cos(yaw0 + Math.PI / 2) * ox;
+        var cz2 = pz - Math.sin(yaw0 + Math.PI / 2) * ox;
+        var built2 = makeTaxi(10 + j);
+        built2.mesh.position.set(cx2, py + 0.30, cz2);
+        built2.mesh.rotation.order = 'YXZ';
+        built2.mesh.rotation.y = yaw0;
+        TAXIS.push({ mesh: built2.mesh, wheels: built2.wheels, s: 0.995, parkS: 0.995,
+                     state: 'wait', timer: 40 + j * 25, v: 0, spin: 0,
+                     parkY: py + 0.30, parkYaw: yaw0, fightUntil: 0, up: false });
+      }
+      var sp = new tA(new qI(0.1, 0.1, 2.8, 6),
+        new VA({ color: 0xb6bcc2, roughness: 0.55, metalness: 0.5 }));
+      sp.position.set(px + Math.cos(yaw0) * 8, py + 1.4, pz + Math.sin(yaw0) * 8);
+      scene.add(sp);
+      var bd = new tA(new oI(2.6, 1.2, 0.09), new PI({ color: 0xf2c118 }));
+      bd.position.set(px + Math.cos(yaw0) * 8, py + 3.0, pz + Math.sin(yaw0) * 8);
+      bd.rotation.y = yaw0;
+      scene.add(bd);
+    })();
+
     var last = performance.now();
 
     var handsObj = null, handsWant = true;
@@ -13715,24 +13801,28 @@ var __WE_WORLD_INSTALL = (function () {
           var k = Math.abs(wrapA(headingAt(t.s) - headingAt(Math.max(0, t.s - dsArc)))) / 20;
           var vTarget = Math.min(VMAX, Math.sqrt(9.0 / Math.max(k, 1e-4)));
           t.v += (vTarget - t.v) * Math.min(1, dt * 2.2);
-          t.s -= (t.v * dt) / ROAD_LEN;
-          if (t.s <= 0) {
-            t.s = 0;
-            var endp = roadPoint(0);
-            t.mesh.position.set(endp[0], endp[1] + 0.1, endp[2]);
+          var stepS = (t.v * dt) / ROAD_LEN;
+          if (t.up) t.s += stepS; else t.s -= stepS;
+          if ((t.up && t.s >= 1) || (!t.up && t.s <= 0)) {
+            t.s = t.up ? 1 : 0;
+            var endf = frameAt(t.s);
+            t.mesh.position.set(endf.x, endf.y + 0.18, endf.z);
             t.state = 'wait';
             t.timer = 9;
-            if (taxiRiding === t) { dismount(); toast('به پای کوه رسیدید'); }
+            if (taxiRiding === t) {
+              dismount();
+              toast(t.up ? 'به قله رسیدید' : 'به پای کوه رسیدید');
+            }
             continue;
           }
           var a = roadPoint(t.s);
-          var yaw = headingAt(t.s) + Math.PI;   // face downhill
+          var yaw = t.up ? headingAt(t.s) : headingAt(t.s) + Math.PI;
           t.mesh.position.set(a[0], a[1] + 0.12, a[2]);
           // the cab used to keep a level body and slide down: pitch follows the
           // grade, roll leans into the bend
-          var b2 = roadPoint(Math.max(0, t.s - 0.006));
+          var b2 = roadPoint(t.up ? Math.min(1, t.s + 0.006) : Math.max(0, t.s - 0.006));
           var horiz = Math.hypot(a[0] - b2[0], a[2] - b2[2]) || 1;
-          var grade = Math.atan2(a[1] - b2[1], horiz);
+          var grade = Math.atan2(b2[1] - a[1], horiz);   // positive when climbing ahead
           var dHead = wrapA(headingAt(t.s) - headingAt(Math.max(0, t.s - 0.008)));
           var bendK = dHead / (0.008 * Math.max(1, ROAD_LEN));   // radians per metre
           var roll = Math.max(-0.14, Math.min(0.14, -Math.atan2(t.v * t.v * bendK, 9.81)));
