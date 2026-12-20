@@ -7,14 +7,14 @@
 | **نسخهٔ وب** | `web/WorldExplorer.html` | با هر مرورگری باز می‌شود (موبایل یا دسکتاپ) |
 | **نسخهٔ اندروید** | `dist/WorldExplorer.apk` | روی گوشی نصب می‌شود، کامل آفلاین |
 
-نسخهٔ فعلی: **v88**
+نسخهٔ فعلی: **v89**
 
 ---
 
 ## 🔐 هش نصب برنامه (SHA-256)
 
 ```
-30abfc36cbb0ee1d9e9372f3413af2efb125d3df1437b55a1058f855dc0e4f92
+09166e0100b4cae21f8a917fc887a18e20f6464bbbcaf04a2f0024cfd35c6a5f
 ```
 
 برای بررسی روی گوشی یا کامپیوتر:
@@ -43,7 +43,7 @@ certutil -hashfile WorldExplorer.apk SHA256
 |---|---|
 | نام برنامه | دنیاهای قشنگ |
 | بسته | `com.om2025.worldexplorer` |
-| نسخه | 1.18 (v88) — versionCode 88 |
+| نسخه | 1.19 (v89) — versionCode 89 |
 | اندروید | ۶ به بالا (minSdk 23، targetSdk 34) |
 | امضا | v1 + v2 + v3 |
 | حجم | ~۱۱ مگابایت |
