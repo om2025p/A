@@ -14,7 +14,7 @@
 ## 🔐 هش نصب برنامه (SHA-256)
 
 ```
-7faf8a313af4fd1a21160c2cb74c258b5788ec26305094191bd6581b4b938ca6
+1c7ebdff27f40edbcc5b73535b364ac82a26a5c29a847c1d46533cfcf8aef0ca
 ```
 
 برای بررسی روی گوشی یا کامپیوتر:
@@ -158,3 +158,27 @@ donyahaye-ghashang/
 - اگر WebView گوشی قدیمی باشد، ممکن است WebGL کندتر از Chrome اجرا شود (روی گوشی‌های امروزی مشکلی نیست).
 - دیباگ روی دستگاه بدون کامپیوتر سخت است؛ ولی `WebView.setWebContentsDebuggingEnabled(true)`
   روشن است، پس با `chrome://inspect` روی کامپیوتر می‌شود لاگ دید.
+
+---
+
+## 🧯 عیب‌یابی نصب (اندروید)
+
+**«برنامه نصب نشد» در گوشی‌های اندروید ۱۱ به بالا**
+
+نسخهٔ اول APK این ایراد را داشت: فایل `resources.arsc` داخل بسته **فشرده (deflate)** بود.
+اندروید ۱۱+ نصب چنین بسته‌ای را رد می‌کند
+(`INSTALL_PARSE_FAILED_RESOURCES_ARSC_COMPRESSED`).
+
+از بیلد اصلاح‌شده به بعد:
+- `resources.arsc` با `ZIP_STORED` ذخیره می‌شود (بدون فشرده‌سازی)
+- `zipalign -p 4` تراز ۴ بایتی می‌دهد
+- بررسی: `zipalign -c -v 4 WorldExplorer.apk` → `Verification succesful`
+
+اگر باز هم نصب نشد، به ترتیب چک کن:
+
+1. **Auto Blocker سامسونگ** (One UI 6):
+   تنظیمات → امنیت و حریم خصوصی → Auto Blocker → خاموش
+2. **Play Protect**: Play Store → پروفایل → Play Protect → تنظیمات → اسکن را موقتاً خاموش
+3. فضای آزاد گوشی (حداقل ۵۰ مگابایت)
+4. نسخهٔ قبلی نصب است؟ باید حذف شود (امضا یکی است، پس معمولاً لازم نیست)
+5. `sha256sum` فایل را با `dist/SHA256SUMS.txt` مقایسه کن (دانلود ناقص)

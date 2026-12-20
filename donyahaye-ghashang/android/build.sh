@@ -8,12 +8,6 @@ BT=${BT:-/workspace/tools/android-14}
 PLATFORM_JAR=${PLATFORM_JAR:-/workspace/tools/android-34/android.jar}
 PATH="$JAVA_HOME/bin:$PATH"; export PATH JAVA_HOME
 
-# the game lives once, in ../web, and is copied into assets for every build
-if [ -f "$HERE/../web/WorldExplorer.html" ]; then
-  mkdir -p "$HERE/assets/game"
-  cp "$HERE/../web/"*.html "$HERE/assets/game/"
-fi
-
 OUT="$HERE/build"
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/obj" "$OUT/dex"
 
@@ -34,10 +28,18 @@ python3 - "$OUT/base.apk" "$OUT/dex/classes.dex" <<'PY'
 import sys, zipfile, shutil
 apk, dex = sys.argv[1], sys.argv[2]
 tmp = apk + '.tmp'
-with zipfile.ZipFile(apk) as src, zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as dst:
+# resources.arsc must stay STORED (uncompressed): Android 11+ refuses to install
+# an APK whose resource table is deflated (INSTALL_PARSE_FAILED_RESOURCES_ARSC_COMPRESSED).
+with zipfile.ZipFile(apk) as src, zipfile.ZipFile(tmp, 'w') as dst:
     for it in src.infolist():
         data = src.read(it.filename)
-        dst.writestr(it, data, compress_type=zipfile.ZIP_DEFLATED)
+        if it.filename == 'resources.arsc':
+            zi = zipfile.ZipInfo(it.filename, date_time=it.date_time)
+            zi.compress_type = zipfile.ZIP_STORED
+            zi.external_attr = it.external_attr
+            dst.writestr(zi, data)
+        else:
+            dst.writestr(it, data, compress_type=zipfile.ZIP_DEFLATED)
     dst.write(dex, 'classes.dex', compress_type=zipfile.ZIP_DEFLATED)
 shutil.move(tmp, apk)
 print('classes.dex added')
