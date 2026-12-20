@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>آزمایشگاه Web Worker — شمارهٔ ۲</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #0f1115; color: #e8eaee; }
+  header { padding: 12px 14px 6px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p.lead { margin: 0; font-size: 12px; color: #9aa3b0; line-height: 1.8; }
+  .bar { display: flex; gap: 8px; padding: 10px 14px; flex-wrap: wrap; }
+  button { border: 0; border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #2b3240; }
+  button.main { background: #a33; } button.worker { background: #1f7a4d; } button.reset { background: #39414f; }
+  .hud { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 0 14px 10px; }
+  .card { background: #171b22; border-radius: 10px; padding: 8px 10px; }
+  .card .k { font-size: 11px; color: #8b94a2; }
+  .card .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .v.good { color: #5fd07a; } .v.bad { color: #ff6b6b; }
+  canvas { display: block; width: calc(100% - 28px); margin: 0 auto 12px; background: #0b0d11; border-radius: 12px; image-rendering: pixelated; }
+  .note { padding: 0 14px 16px; font-size: 12px; color: #9aa3b0; line-height: 1.8; }
+  code { background: #1d222b; padding: 1px 5px; border-radius: 5px; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Web Worker — شمارهٔ ۲</h1>
+  <p class="lead">همان دنیای آزمایشگاه ۱ (۵۷۶ چانک) یک‌بار روی نخ اصلی ساخته می‌شود و یک‌بار در نخ دوم.
+  اندازه‌گیری، <b>فریم‌های نخ اصلی</b> است — چیزی که بازیکن حس می‌کند.</p>
+</header>
+
+<div class="bar">
+  <button id="btnMain" class="main">ساخت روی نخ اصلی</button>
+  <button id="btnWorker" class="worker">ساخت در Web Worker</button>
+  <button id="btnReset" class="reset">ریست</button>
+</div>
+
+<div class="hud">
+  <div class="card"><div class="k">حالت</div><div class="v" id="vMode">—</div></div>
+  <div class="card"><div class="k">چانک</div><div class="v" id="vDone">0 / 576</div></div>
+  <div class="card"><div class="k">بدترین فریم نخ اصلی</div><div class="v" id="vWorst">—</div></div>
+  <div class="card"><div class="k">فریم‌های بالای ۵۰ms</div><div class="v" id="vJank">—</div></div>
+</div>
+
+<canvas id="cv" width="288" height="288"></canvas>
+
+<div class="note">
+  «فریم‌های بالای ۵۰ms» همان توقف‌هایی است که بازیکن به‌صورت لگ حس می‌کند.<br>
+  از کنسول: <code>__lab.run('main')</code> · <code>__lab.run('worker')</code>
+</div>
+
+<script src="chunkgen.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var GRID = 24, TOTAL = GRID * GRID;
+  var canvas = document.getElementById('cv');
+  var ctx = canvas.getContext('2d');
+  var cell = canvas.width / GRID;
+
+  var world = { chunks: 0, trees: 0, boxes: 0 };
+
+  function reset() {
+    world = { chunks: 0, trees: 0, boxes: 0 };
+    ctx.fillStyle = '#0b0d11';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    document.getElementById('vMode').textContent = '—';
+    document.getElementById('vDone').textContent = '0 / ' + TOTAL;
+    document.getElementById('vWorst').textContent = '—';
+    document.getElementById('vJank').textContent = '—';
+  }
+
+  function paint(cx, cz, avg) {
+    var t = Math.max(0, Math.min(1, (avg + 120) / 240));
+    ctx.fillStyle = 'rgb(' + Math.round(40 + t * 150) + ',' + Math.round(90 + t * 90) + ',' + Math.round(60 + t * 60) + ')';
+    ctx.fillRect(cx * cell, cz * cell, cell, cell);
+  }
+
+  function p95(list) {
+    if (!list.length) return 0;
+    var s = list.slice().sort(function (a, b) { return a - b; });
+    return s[Math.floor(s.length * 0.95)] || s[s.length - 1];
+  }
+
+  /* frame monitor: records every main-thread frame while a run is active */
+  var mon = { active: false, last: 0, frames: [] };
+  function loop(t) {
+    if (mon.active) {
+      if (mon.last) mon.frames.push(t - mon.last);
+      mon.last = t;
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function startMon() { mon.active = true; mon.last = 0; mon.frames = []; }
+  function stopMon() {
+    mon.active = false;
+    var f = mon.frames, jank = 0;
+    for (var i = 0; i < f.length; i++) if (f[i] > 50) jank++;
+    return { worst: Math.round(Math.max.apply(null, f.concat([0]))), p95: Math.round(p95(f)), jank: jank, frames: f.length };
+  }
+
+  function hud(mode, m) {
+    document.getElementById('vMode').textContent = mode;
+    document.getElementById('vDone').textContent = world.chunks + ' / ' + TOTAL;
+    var w = document.getElementById('vWorst');
+    w.textContent = m.worst + ' ms';
+    w.className = 'v ' + (m.worst <= 50 ? 'good' : 'bad');
+    document.getElementById('vJank').textContent = m.jank;
+  }
+
+  /* ---- mode A: the main thread does everything ---- */
+  function runMain() {
+    reset();
+    startMon();
+    return new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        var t0 = performance.now();
+        for (var cz = 0; cz < GRID; cz++) {
+          for (var cx = 0; cx < GRID; cx++) {
+            var out = ChunkGen.make(cx, cz);
+            world.chunks++; world.trees += ChunkGen.TREES; world.boxes += ChunkGen.BOXES;
+            paint(cx, cz, out.avg);
+          }
+        }
+        var total = performance.now() - t0;
+        setTimeout(function () {
+          var m = stopMon();
+          hud('نخ اصلی', m);
+          resolve({ mode: 'main', totalMs: Math.round(total), worst: m.worst, p95: m.p95,
+                    jank: m.jank, frames: m.frames, chunks: world.chunks,
+                    trees: world.trees, boxes: world.boxes });
+        }, 120);
+      });
+    });
+  }
+
+  /* ---- mode B: a worker builds, the main thread only applies results ---- */
+  function runWorker() {
+    reset();
+    startMon();
+    var list = [];
+    for (var cz = 0; cz < GRID; cz++) for (var cx = 0; cx < GRID; cx++) list.push([cx, cz]);
+    var t0 = performance.now();
+    return new Promise(function (resolve) {
+      var w = new Worker('worker.js');
+      w.onmessage = function (e) {
+        var d = e.data;
+        if (d.type === 'chunk') {
+          world.chunks++; world.trees += ChunkGen.TREES; world.boxes += ChunkGen.BOXES;
+          paint(d.cx, d.cz, d.avg);
+          document.getElementById('vDone').textContent = world.chunks + ' / ' + TOTAL;
+        } else if (d.type === 'done') {
+          var total = performance.now() - t0;
+          w.terminate();
+          setTimeout(function () {
+            var m = stopMon();
+            hud('Web Worker', m);
+            resolve({ mode: 'worker', totalMs: Math.round(total), worst: m.worst, p95: m.p95,
+                      jank: m.jank, frames: m.frames, chunks: world.chunks,
+                      trees: world.trees, boxes: world.boxes });
+          }, 120);
+        }
+      };
+      w.onerror = function (err) { resolve({ mode: 'worker', error: String(err && err.message) }); };
+      w.postMessage({ cmd: 'gen', chunks: list });
+    });
+  }
+
+  document.getElementById('btnMain').onclick = runMain;
+  document.getElementById('btnWorker').onclick = runWorker;
+  document.getElementById('btnReset').onclick = reset;
+
+  window.__lab = {
+    run: function (mode) { return mode === 'worker' ? runWorker() : runMain(); },
+    stats: function () { return world; }
+  };
+  reset();
+})();
+</script>
+</body>
+</html>
