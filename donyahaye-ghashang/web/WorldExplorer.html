@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#0a0f14" />
 <!-- self-contained single-file build -->
-<title>World Explorer v84 — کاوشگر جهان</title>
+<title>World Explorer v85 — کاوشگر جهان</title>
 <style>
   :root { --ui: #e8f0f5; --accent: #7fd4ff; --panel: rgba(8,14,20,.78); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
@@ -16337,8 +16337,9 @@ OF();})();
         g.setAttribute('position', new F32(a3.pos, 3));
         g.setIndex(a3.idx);
         g.computeVertexNormals();
+        g.computeBoundingSphere();
         var m = new Mesh(g, M[k]);
-        m.frustumCulled = false;
+        m.frustumCulled = true;
         S.add(m); list.push(m); made++;
       }
       acc = Object.create(null);
@@ -16360,7 +16361,16 @@ OF();})();
       var draft = ladder(a, b, opts || {});
       if (draft.length < 3) return { ok: false, reason: 'no-route' };
       if (draft.length < 4) return { ok: false, reason: 'no-path' };
-      var P = clampHeights(resample(draft, 6.0), MAXG);
+      /* sit on the ground instead of cutting into it: raise to the surface, then
+         clamp the grade, twice, so the road is both visible and drivable */
+      var P = resample(draft, 6.0), pass;
+      for (pass = 0; pass < 2; pass++) {
+        for (var pi = 0; pi < P.length; pi++) {
+          var gg = hgt(P[pi][0], P[pi][1]) + 0.20;
+          if (P[pi][2] < gg) P[pi][2] = gg;
+        }
+        clampHeights(P, MAXG);
+      }
       var n = P.length, i, skipped = 0;
       var F = [];
       for (i = 0; i < n; i++) {
@@ -16396,7 +16406,7 @@ OF();})();
           var g0 = hgt(s0[0], s0[1]), g1 = hgt(s1[0], s1[1]);
           var drop0 = e0.y + LIFT - g0, drop1 = e1.y + LIFT - g1;
           if (drop0 < 0.05 && drop1 < 0.05) continue;
-          var d0 = Math.min(drop0, SKIRT), d1 = Math.min(drop1, SKIRT);
+          var d0 = Math.min(drop0, 30), d1 = Math.min(drop1, 30);
           put('skirt', [[[s0[0], e0.y + LIFT, s0[1]], [s1[0], e1.y + LIFT, s1[1]]],
                         [[s0[0], e0.y + LIFT - d0, s0[1]], [s1[0], e1.y + LIFT - d1, s1[1]]]]);
         }
@@ -16411,8 +16421,6 @@ OF();})();
                        [[b0[0], e0.y + 0.55, b0[1]], [b1[0], e1.y + 0.55, b1[1]]]]);
         }
       }
-      buildCarve(P);
-      installCarve();
       var list = [];
       var meshes = flush(list);
       API.meshes = list;
@@ -16422,52 +16430,6 @@ OF();})();
       return { ok: true, len: Math.round(mt.len), maxGradePct: Math.round(mt.maxGrade * 1000) / 10,
                minRadius: Math.round(mt.minRadius), nodes: n, meshes: meshes, skipped: skipped };
     };
-
-    /* ---------- terrain carve ----------
-       A height field at coarse LOD cannot hold a 12 cm ribbon: the ground pokes
-       through it. So the ground itself is bent to the road inside a corridor,
-       blended back to the natural surface over a few metres. */
-    var carveGrid = null, carveCell = 30, carveR = 55, carveFlat = 8;
-    function buildCarve(P) {
-      var g = Object.create(null), i;
-      for (i = 0; i < P.length; i += 2) {
-        var cx = Math.floor(P[i][0] / carveCell), cz = Math.floor(P[i][1] / carveCell);
-        var key = cx + ',' + cz;
-        (g[key] || (g[key] = [])).push([P[i][0], P[i][1], P[i][2]]);
-      }
-      carveGrid = g;
-    }
-    function carveAt(x, z, h) {
-      if (!carveGrid) return h;
-      var cx = Math.floor(x / carveCell), cz = Math.floor(z / carveCell);
-      var best = null, bd = carveR * carveR;
-      for (var dx = -1; dx <= 1; dx++) for (var dz = -1; dz <= 1; dz++) {
-        var arr = carveGrid[(cx + dx) + ',' + (cz + dz)];
-        if (!arr) continue;
-        for (var i = 0; i < arr.length; i++) {
-          var ddx = arr[i][0] - x, ddz = arr[i][1] - z, d2 = ddx*ddx + ddz*ddz;
-          if (d2 < bd) { bd = d2; best = arr[i][2]; }
-        }
-      }
-      if (best === null) return h;
-      var d = Math.sqrt(bd);
-      if (d <= carveFlat) return best;
-      var t = (d - carveFlat) / (carveR - carveFlat);
-      t = t * t * (3 - 2 * t);
-      return best * (1 - t) + h * t;
-    }
-    function installCarve() {
-      var hf = G.hf;
-      if (!hf.__weCarved) {
-        var orig = hf.height.bind(hf);
-        hf.__weOrigHeight = orig;
-        hf.height = function (x, z) { return carveAt(x, z, orig(x, z)); };
-        hf.__weCarved = true;
-      }
-      if (G.terrain && G.terrain.update) {
-        try { G.terrain._cx = 1e9; G.terrain.update(G.camera); } catch (e) {}
-      }
-    }
 
     API.clear = function () {
       for (var i = 0; i < API.meshes.length; i++) { try { S.remove(API.meshes[i]); } catch (e) {} }
@@ -16490,12 +16452,53 @@ OF();})();
       return r;
     };
 
-    /* the demo route only ships when it passes the checks; verify() is the gate */
-    try {
-      API.demo = API.build([150, 2950], [-320, 980]);
-      API.demoCheck = API.verify();
-      if (!API.demoCheck.ok) { API.clear(); API.demo = { ok: false, gated: API.demoCheck.why }; }
-    } catch (e) { API.demoErr = String(e && (e.stack || e.message)); }
+    /* The demo route only ships when it passes the checks, and it is built after the
+       world is up: generating 14 km of road inside the first frames is what makes a
+       phone stutter for seconds. Low-memory devices skip it altogether. */
+    /* frame watchdog: if the device keeps missing frames, drop the pixel ratio and
+       the shadow pass before the player feels a long stall. Two steps only. */
+    (function watchdog() {
+      var slow = 0, reduced = 0, last = performance.now();
+      function tick() {
+        var now = performance.now(), dt = now - last;
+        last = now;
+        if (dt > 220) slow++; else slow = Math.max(0, slow - 1);
+        if (slow > 10 && reduced < 2) {
+          reduced++;
+          try {
+            var G2 = window.__game;
+            if (G2 && G2.renderer && G2.renderer.setPixelRatio) {
+              var pr = G2.renderer.getPixelRatio ? G2.renderer.getPixelRatio() : 1;
+              G2.renderer.setPixelRatio(Math.max(0.6, pr * 0.75));
+            }
+            if (G2 && G2.sun && G2.sun.castShadow) G2.sun.castShadow = false;
+          } catch (e) {}
+          slow = 0;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+
+    API.buildDemo = function () {
+      try {
+        var mem = navigator.deviceMemory || 4;
+        if (mem < 3) { API.demo = { ok: false, skipped: 'low memory' }; return; }
+        API.demo = API.build([150, 2950], [-320, 980]);
+        API.demoCheck = API.verify();
+        if (!API.demoCheck.ok) { API.clear(); API.demo = { ok: false, gated: API.demoCheck.why }; }
+      } catch (e) { API.demoErr = String(e && (e.stack || e.message)); }
+    };
+    (function later() {
+      var tries = 0;
+      var iv = setInterval(function () {
+        var G2 = window.__game;
+        if (G2 && G2.running) {
+          clearInterval(iv);
+          setTimeout(function () { API.buildDemo(); }, 2500);
+        } else if (++tries > 120) clearInterval(iv);
+      }, 500);
+    })();
     window.__weRoadReady = true;
     return true;
   }
