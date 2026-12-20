@@ -16457,6 +16457,7 @@ OF();})();
     info: function () {
       return { mode: cfg.mode, aa: aa.length, launcher: !!launcher, fighters: fighters.length,
                bombs: bombs.length, kills: kills, runs: runs, craters: craters, summit: summit,
+               spots: { aa: aa.map(function (e) { return e.pos; }), launcher: launcher ? launcher.pos : null },
                first: fighters[0] ? {
                  x: Math.round(fighters[0].pos.x), y: Math.round(fighters[0].pos.y), z: Math.round(fighters[0].pos.z),
                  bombing: !!fighters[0].bombing, dropped: fighters[0].dropped, immune: Math.round((fighters[0].immune || 0) * 10) / 10,
