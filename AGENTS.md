@@ -8,7 +8,7 @@
 |---|---|
 | نام | پیام‌رسان ایمانا |
 | بسته | `ir.imana.messenger` |
-| نسخهٔ فعلی | `2.7.1` (versionCode **34**) |
+| نسخهٔ فعلی | `2.9.1` (versionCode **42**) |
 | minSdk / targetSdk | 29 / 34 |
 | زبان و UI | Kotlin + Jetpack Compose (Material 3) |
 | ذخیره‌سازی | Room (نسخهٔ DB = 8) |
@@ -34,6 +34,7 @@
 /workspace/toolchain/build.sh --no-daemon --console=plain assembleRelease
 ```
 
+- اگر `/workspace/toolchain/build.sh` نبود: `JAVA_HOME=/opt/jdk ANDROID_HOME=/workspace/android-sdk` و Gradle **۸.۹** لازم است (AGP جدیدتر از ۸.۷ را رد می‌کند).
 - خروجی: `app/build/outputs/apk/release/app-release.apk`
 - امضا: `keystore/imana-release.jks` (رمز پیش‌فرض `imana2025`، alias `imana`)؛ قابل بازنویسی با `IMANA_KEYSTORE*`
 - تست: JUnit + Robolectric (SDK 33، پین‌شده در `app/src/test/resources/robolectric.properties`)

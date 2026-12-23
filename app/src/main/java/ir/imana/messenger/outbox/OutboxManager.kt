@@ -94,7 +94,15 @@ class OutboxManager(
         return EnqueueResult.Success(batchId)
     }
 
+    /**
+     * لغو ارسال، متن را دور نمی‌ریزد: به‌عنوان پیش‌نویس همان گفتگو برمی‌گردد تا
+     * کاربر بتواند ویرایش یا دوباره ارسال کند.
+     */
     suspend fun cancelBatch(batchId: String) {
+        val pending = dao.active().firstOrNull { it.batchId == batchId }
+        if (pending != null && pending.body.isNotBlank()) {
+            settings.saveDraft(pending.recipients, pending.body)
+        }
         dao.cancelBatch(batchId)
         smsRepo.refresh()
         stopServiceIfIdle()

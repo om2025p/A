@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,6 +81,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -89,6 +93,7 @@ import ir.imana.messenger.data.model.OutboxState
 import ir.imana.messenger.data.db.ThreadFlag
 import ir.imana.messenger.data.db.withPopup
 import ir.imana.messenger.di.ServiceLocator
+import ir.imana.messenger.ui.ActiveChat
 import ir.imana.messenger.outbox.ChatSession
 import ir.imana.messenger.outbox.EnqueueResult
 import ir.imana.messenger.sms.GsmUtils
@@ -101,6 +106,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import java.util.Calendar
@@ -220,9 +226,12 @@ class ChatViewModel(
 
     init {
         Notifications.cancelForThread(app, threadId, address)
+        // پیش‌نویس زنده تماشا می‌شود: وقتی ارسالی لغو شود، متن بدون بازکردن
+        // دوبارهٔ صفحه به کادر برمی‌گردد.
         viewModelScope.launch {
-            val saved = locator.settings.draft(address).first()
-            if (_text.value.isEmpty() && saved.isNotEmpty()) _text.value = saved
+            locator.settings.draft(address).collect { saved ->
+                if (saved.isNotEmpty() && _text.value.isEmpty()) _text.value = saved
+            }
         }
         if (isBlocked) error.value = "این گفتگو قابل ارسال نیست؛ گیرنده معتبر نیست"
         viewModelScope.launch { _displayName.value = locator.contacts.nameFor(address) }
@@ -312,6 +321,7 @@ class ChatViewModel(
             when (result) {
                 is EnqueueResult.Rejected -> error.value = result.reason
                 is EnqueueResult.Success -> {
+                    draftJob?.cancel()
                     _text.value = ""
                     locator.settings.clearDraft(address)
                 }
@@ -379,6 +389,23 @@ fun ChatScreen(
     var showTimePicker by remember { mutableStateOf(false) }
     var pickedDate by remember { mutableStateOf<Long?>(null) }
     val context = LocalContext.current
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(threadId, address) {
+        ActiveChat.enter(threadId, address)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> ActiveChat.setVisible(true)
+                Lifecycle.Event.ON_STOP -> ActiveChat.setVisible(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            ActiveChat.leave(threadId, address)
+        }
+    }
 
     LaunchedEffect(Unit) {
         sims = SimUtils.availableSims(context)

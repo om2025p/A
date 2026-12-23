@@ -20,6 +20,13 @@ class PopupPolicyTest {
     }
 
     @Test
+    fun `an open chat needs no popup`() {
+        assertFalse(PopupPolicy.shouldNotify(globalEnabled = true, contactEnabled = true, chatOpen = true))
+        assertTrue(PopupPolicy.shouldNotify(globalEnabled = true, contactEnabled = true, chatOpen = false))
+        assertFalse(PopupPolicy.shouldNotify(globalEnabled = false, contactEnabled = true, chatOpen = false))
+    }
+
+    @Test
     fun `overlay needs the draw over apps permission`() {
         assertFalse(PopupPolicy.canOverlay(true, true, permission = false))
         assertTrue(PopupPolicy.canOverlay(true, true, permission = true))

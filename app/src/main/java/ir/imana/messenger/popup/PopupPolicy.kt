@@ -7,6 +7,13 @@ object PopupPolicy {
     fun isWanted(globalEnabled: Boolean, contactEnabled: Boolean): Boolean =
         globalEnabled && contactEnabled
 
+    /**
+     * اعلان/پاپ‌آپ فقط وقتی ساخته می‌شود که قابلیت خواسته شده و گفتگو باز نباشد.
+     * گفتگوی باز یعنی کاربر همان پیام را روی صفحه می‌بیند.
+     */
+    fun shouldNotify(globalEnabled: Boolean, contactEnabled: Boolean, chatOpen: Boolean): Boolean =
+        isWanted(globalEnabled, contactEnabled) && !chatOpen
+
     /** overlay فقط وقتی کشیده می‌شود که مجوز «نمایش روی برنامه‌های دیگر» هم باشد. */
     fun canOverlay(globalEnabled: Boolean, contactEnabled: Boolean, permission: Boolean): Boolean =
         isWanted(globalEnabled, contactEnabled) && permission

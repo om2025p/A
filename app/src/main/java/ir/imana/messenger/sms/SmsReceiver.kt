@@ -7,6 +7,7 @@ import android.provider.Telephony
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.popup.PopupRouter
 import ir.imana.messenger.util.Notifications
+import ir.imana.messenger.ui.ActiveChat
 import ir.imana.messenger.util.PhoneNumbers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,12 @@ class SmsReceiver : BroadcastReceiver() {
                     val threadId = PhoneNumbers.threadIdFor(context, address) ?: 0L
                     // اعلان خاموش: پیام ذخیره می‌شود ولی پاپ‌آپ و اعلان نمی‌آید.
                     if (locator.smsRepo.isMuted(threadId)) return@forEach
+                    // گفتگو باز و در پیش‌زمینه است: پیام همان‌جا دیده می‌شود،
+                    // پس نه پاپ‌آپ لازم است نه اعلان.
+                    if (ActiveChat.isShowing(threadId, address)) {
+                        locator.smsRepo.markThreadRead(threadId)
+                        return@forEach
+                    }
                     val popupShown = PopupRouter.handleIncoming(
                         context = context,
                         address = address,

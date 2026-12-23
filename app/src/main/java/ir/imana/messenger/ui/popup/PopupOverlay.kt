@@ -1,6 +1,8 @@
 package ir.imana.messenger.ui.popup
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -193,30 +195,40 @@ fun PopupOverlay(
 
             Spacer(Modifier.height(if (compact) 10.dp else 18.dp))
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0x14FFFFFF),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        body,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color(0xFFEEF5FD),
-                        lineHeight = 26.sp,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        timeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF7F97B2),
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.End,
-                    )
+            // پیام بلند باید اسکرول شود، وگرنه کادر پاسخ و دکمه‌ها از صفحه بیرون
+            // می‌زنند. کارت بالای فضای آزاد می‌نشیند و پاسخ همیشه پایین می‌ماند.
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0x14FFFFFF),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
+                ) {
+                    Column(
+                        Modifier
+                            .padding(16.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            body,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color(0xFFEEF5FD),
+                            lineHeight = 26.sp,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            timeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF7F97B2),
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.End,
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(10.dp))
 
             OutlinedTextField(
                 value = text,
