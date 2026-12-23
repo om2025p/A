@@ -1,8 +1,8 @@
 package ir.imana.messenger.ui.screens
 
+import ir.imana.messenger.data.TabKeys
 import ir.imana.messenger.data.db.TabMember
 import ir.imana.messenger.data.model.Conversation
-import ir.imana.messenger.util.PhoneNumbers
 
 /** عضویت یک تب: با threadId دقیق، و آدرس canonical برای ردیف‌های قدیمی. */
 data class TabMembers(
@@ -11,14 +11,14 @@ data class TabMembers(
 ) {
     fun contains(conversation: Conversation): Boolean {
         if (conversation.threadId > 0L && threadIds.contains(conversation.threadId)) return true
-        val canonical = PhoneNumbers.canonical(conversation.address)
-        return canonical.isNotEmpty() && addresses.contains(canonical)
+        val key = TabKeys.of(conversation.address)
+        return key.isNotEmpty() && addresses.contains(key)
     }
 
     companion object {
         fun of(rows: List<TabMember>): TabMembers = TabMembers(
             threadIds = rows.map { it.threadId }.filter { it > 0L }.toSet(),
-            addresses = rows.map { PhoneNumbers.canonical(it.address) }
+            addresses = rows.map { TabKeys.of(it.address) }
                 .filter { it.isNotEmpty() }
                 .toSet(),
         )

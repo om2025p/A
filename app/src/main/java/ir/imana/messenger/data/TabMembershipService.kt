@@ -29,7 +29,7 @@ class TabMembershipService(
         tabDao.addMember(
             TabMember(
                 tabId = tabId,
-                address = PhoneNumbers.canonical(conversation.address),
+                address = TabKeys.of(conversation.address),
                 threadId = conversation.threadId,
             )
         )
@@ -38,7 +38,7 @@ class TabMembershipService(
     suspend fun remove(tabId: Long, conversation: Conversation) {
         tabDao.removeMember(
             tabId = tabId,
-            address = PhoneNumbers.canonical(conversation.address),
+            address = TabKeys.of(conversation.address),
             threadId = conversation.threadId,
         )
     }

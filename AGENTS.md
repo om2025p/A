@@ -8,7 +8,7 @@
 |---|---|
 | نام | پیام‌رسان ایمانا |
 | بسته | `ir.imana.messenger` |
-| نسخهٔ فعلی | `2.9.1` (versionCode **42**) |
+| نسخهٔ فعلی | `2.9.2` (versionCode **43**) |
 | minSdk / targetSdk | 29 / 34 |
 | زبان و UI | Kotlin + Jetpack Compose (Material 3) |
 | ذخیره‌سازی | Room (نسخهٔ DB = 8) |
@@ -73,7 +73,10 @@
 
 - جدول‌ها: `tab_group(id, name, position, createdAt)` و `tab_member(tabId, address)` — DB v9
 - `TabDao` در `data/db/Daos.kt`؛ UI در `ui/screens/TabUi.kt`
-- عضوها با آدرس **canonical** ذخیره می‌شوند (`PhoneNumbers.canonical`)
+- عضوها با کلید پایدار `TabKeys.of(address)` ذخیره می‌شوند: شمارهٔ canonical، و برای فرستندهٔ
+  بدون رقم (بانک/تاکسی/فروشگاه) `raw:<متن>`. با `PhoneNumbers.canonical` تنها، همهٔ این‌ها کلید
+  خالی می‌گرفتند و درج دوم با `IGNORE` بی‌صدا دور ریخته می‌شد (باگ ۲.۹.۲)
+- `addMember` = `REPLACE` (خودترمیمی ردیف قدیمی) · `removeMember` شرط `threadId` را فقط وقتی `> 0` می‌گذارد
 - فیلتر در `ConversationsViewModel.conversations` با `tabFilter` (تب + اعضا) انجام می‌شود
 - «همه» = `selectedTab == null`؛ تب حذف‌شده انتخاب را به «همه» برمی‌گرداند
 - اگر تب انتخاب شده باشد، دکمهٔ + و حالت خالی وسط صفحه فعال می‌شوند

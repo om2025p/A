@@ -305,10 +305,14 @@ interface TabDao {
     @Query("DELETE FROM tab_member WHERE tabId = :tabId")
     suspend fun clearMembers(tabId: Long)
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun addMember(member: TabMember)
 
-    @Query("DELETE FROM tab_member WHERE tabId = :tabId AND (address = :address OR threadId = :threadId)")
+    // شرط threadId فقط برای گفتگوی شناخته‌شده؛ وگرنه ردیف‌های threadId=0 هم پاک می‌شدند.
+    @Query(
+        "DELETE FROM tab_member WHERE tabId = :tabId " +
+            "AND (address = :address OR (:threadId > 0 AND threadId = :threadId))"
+    )
     suspend fun removeMember(tabId: Long, address: String, threadId: Long)
 
     @Query("SELECT IFNULL(MAX(position), -1) FROM tab_group")
