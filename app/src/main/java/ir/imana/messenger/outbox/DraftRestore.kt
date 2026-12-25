@@ -12,6 +12,10 @@ object DraftRestore {
     fun merge(current: String, restored: String): String = when {
         restored.isBlank() -> current
         current.isBlank() -> restored
+        // The composer already watches the saved draft, so the same text can be
+        // handed to it twice: once by that watcher and once by the cancel itself.
+        // Appending blindly showed it twice, so a trailing copy is left alone.
+        current.trimEnd().endsWith(restored.trim()) -> current
         else -> current.trimEnd() + "\n" + restored
     }
 }
