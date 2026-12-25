@@ -97,15 +97,29 @@ class OutboxManager(
     /**
      * لغو ارسال، متن را دور نمی‌ریزد: به‌عنوان پیش‌نویس همان گفتگو برمی‌گردد تا
      * کاربر بتواند ویرایش یا دوباره ارسال کند.
+     *
+     * یک دسته یک ردیف برای هر گیرنده دارد، پس پیش‌نویس باید برای همهٔ آن‌ها ذخیره
+     * شود؛ پیش‌تر فقط ردیف اول ذخیره می‌شد و در ارسال گروهی متن گم می‌شد.
+     *
+     * @return متن برگشته، یا null وقتی چیزی برای برگرداندن نبود.
      */
-    suspend fun cancelBatch(batchId: String) {
-        val pending = dao.active().firstOrNull { it.batchId == batchId }
-        if (pending != null && pending.body.isNotBlank()) {
-            settings.saveDraft(pending.recipients, pending.body)
-        }
+    suspend fun cancelBatch(batchId: String): String? {
+        val body = restoreDraft(dao.active().filter { it.batchId == batchId })
         dao.cancelBatch(batchId)
         smsRepo.refresh()
         stopServiceIfIdle()
+        return body
+    }
+
+    /**
+     * متن یک ارسال لغوشده را زیر نام همهٔ گیرندگانش ذخیره می‌کند.
+     *
+     * @return همان متن، تا فراخوان بتواند فوراً در کادر بنویسد.
+     */
+    private suspend fun restoreDraft(messages: List<OutboxMessage>): String? {
+        val body = messages.firstOrNull { it.body.isNotBlank() }?.body ?: return null
+        messages.map { it.recipients }.distinct().forEach { settings.saveDraft(it, body) }
+        return body
     }
 
     suspend fun sendDue() {
@@ -195,11 +209,17 @@ class OutboxManager(
         if (dao.active().none { !it.scheduled }) UndoSendService.stop(context)
     }
 
-    suspend fun cancelScheduled(messageId: Long) {
-        val message = dao.byId(messageId) ?: return
-        if (!message.scheduled) return
+    /**
+     * لغو زمان‌بندی هم متن را نگه می‌دارد؛ پیش‌تر پیام کامل پاک می‌شد.
+     */
+    suspend fun cancelScheduled(messageId: Long): String? {
+        val message = dao.byId(messageId) ?: return null
+        if (!message.scheduled) return null
+        val body = restoreDraft(dao.active().filter { it.batchId == message.batchId })
+            ?: message.body.takeIf { it.isNotBlank() }
         dao.cancelBatch(message.batchId)
         smsRepo.refresh()
+        return body
     }
 
     private fun armAlarm(message: OutboxMessage) {

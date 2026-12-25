@@ -95,6 +95,7 @@ import ir.imana.messenger.data.db.withPopup
 import ir.imana.messenger.di.ServiceLocator
 import ir.imana.messenger.ui.ActiveChat
 import ir.imana.messenger.outbox.ChatSession
+import ir.imana.messenger.outbox.DraftRestore
 import ir.imana.messenger.outbox.EnqueueResult
 import ir.imana.messenger.sms.GsmUtils
 import ir.imana.messenger.util.PhoneNumbers
@@ -283,8 +284,18 @@ class ChatViewModel(
 
     fun cancelScheduled(message: Message) {
         viewModelScope.launch {
-            message.outboxId?.let { locator.outbox.cancelScheduled(it) }
+            val body = message.outboxId?.let { locator.outbox.cancelScheduled(it) }
+            restoreToComposer(body)
         }
+    }
+
+    /** لغوشده به کادر برمی‌گردد؛ اگر کاربر در این فاصله چیزی نوشته باشد، زیر آن. */
+    private fun restoreToComposer(body: String?) {
+        if (body.isNullOrBlank()) return
+        val next = DraftRestore.merge(_text.value, body)
+        _text.value = next
+        draftJob?.cancel()
+        viewModelScope.launch { locator.settings.saveDraft(address, next) }
     }
 
     fun confirmMultiSend() {
@@ -330,7 +341,7 @@ class ChatViewModel(
     }
 
     fun cancel(batchId: String) {
-        viewModelScope.launch { locator.outbox.cancelBatch(batchId) }
+        viewModelScope.launch { restoreToComposer(locator.outbox.cancelBatch(batchId)) }
     }
 
     fun retry(message: Message) {
